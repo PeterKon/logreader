@@ -407,8 +407,7 @@ class ResultsView(ResultsControls):
         self._sync_search_input()
         self._search_input.setFocus()
         self._search_input.selectAll()
-        if self._searched_query != self._results_query:
-            self._refresh_search_matches()
+        self._navigate_search("first")
         return True
 
     def rename_category(self, key, name):
@@ -643,10 +642,7 @@ class ResultsView(ResultsControls):
                 self.global_scroll.set_marker_rows(matches=self._pending_blocks)
                 self._pending_blocks = array("Q")
                 self._revision += 1
-                direction, self._pending_navigation = self._pending_navigation, None
-                if (direction is not None and not self.source_active
-                        and self._pending_sequence == self._editor.navigation._sequence):
-                    self._navigate_search(forward=direction)
+                self._apply_pending_navigation()
                 self._update_count()
                 self._schedule_decorations(force=True)
                 return
@@ -655,28 +651,40 @@ class ResultsView(ResultsControls):
                 if not len(self._pending_matches) or self._pending_matches.lines[-1] != row:
                     self._pending_blocks.append(self._editor.presentation.display_row(row))
                 self._pending_matches.append(row, start, end)
+                if self._pending_navigation == "first":
+                    self._apply_pending_navigation()
         self._search_timer.start(1)
 
-    def _navigate_search(self, *, forward):
+    def _apply_pending_navigation(self):
+        action, self._pending_navigation = self._pending_navigation, None
+        if (action is not None and not self.source_active
+                and self._pending_sequence == self._editor.navigation._sequence):
+            self._navigate_search(action)
+
+    def _navigate_search(self, action):
         if self._closed or not self.results_ready:
             return
         if self._searched_query != self._results_query:
             self._refresh_search_matches()
-        if self.is_searching:
-            self._pending_navigation = forward
+        matches = self._pending_matches if self.is_searching else self._search_matches
+        if self.is_searching and (action != "first" or not matches):
+            self._pending_navigation = action
             self._pending_sequence = self._editor.navigation._sequence
             return
-        if not len(self._search_matches):
+        if not matches:
             return
+        self._pending_navigation = None
         editor = self._editor
-        if self._current_search_match is None or self._search_from_viewport:
+        if action == "first":
+            current = 0
+        elif self._current_search_match is None or self._search_from_viewport:
             top = editor.top_point()
-            index = bisect_left(self._search_matches, (top.row, top.column),
+            index = bisect_left(matches, (top.row, top.column),
                 key=lambda item: (editor.presentation.display_row(item[0]), item[1]))
-            current = (index if forward else index - 1) % len(self._search_matches)
+            current = (index if action == "next" else index - 1) % len(matches)
         else:
-            current = (self._current_search_match + (1 if forward else -1)) % len(self._search_matches)
-        row, start, _ = self._search_matches[current]
+            current = (self._current_search_match + (1 if action == "next" else -1)) % len(matches)
+        row, start, _ = matches[current]
         self._current_search_match = current
         editor.go_to_search_result(self.model.location(row), start, result_set_id=editor.result_set_id)
         self._search_request = editor.navigation.pending
@@ -813,8 +821,9 @@ class ResultsView(ResultsControls):
                 LineNumberEditor.set_bookmarked_blocks(editor, {number: preferred for _, number, preferred in projection})
                 changed = True
             current = None
-            if self._current_search_match is not None and self._current_search_match < len(self._search_matches):
-                row, start, end = self._search_matches[self._current_search_match]
+            matches = self._pending_matches if self.is_searching else self._search_matches
+            if self._current_search_match is not None and self._current_search_match < len(matches):
+                row, start, end = matches[self._current_search_match]
                 for display, logical, block, left, right in visible:
                     if row == logical and end > left and start <= right:
                         current = (display, block, start, end)

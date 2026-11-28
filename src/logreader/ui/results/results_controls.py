@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from array import array
 from dataclasses import dataclass
-from typing import Callable, Iterator
+from typing import Callable, Iterator, Literal
 from uuid import uuid4
 
 from PySide6.QtCore import QSignalBlocker, QSize, QTimer, Qt, Signal, Slot
@@ -67,7 +67,7 @@ class ResultsControls(QWidget):
         self._search_work: Iterator[tuple[int, int, int] | None] | None = None
         self._pending_matches = None
         self._pending_blocks = array("I")
-        self._pending_navigation: bool | None = None
+        self._pending_navigation: Literal["first", "next", "previous"] | None = None
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.timeout.connect(self._search_next_batch)
@@ -427,7 +427,7 @@ class ResultsControls(QWidget):
         if self._source_active:
             self.source_view.navigate(True)
         else:
-            self._navigate_search(forward=True)
+            self._navigate_search("next")
 
     @Slot()
     def find_previous(self) -> None:
@@ -436,7 +436,7 @@ class ResultsControls(QWidget):
         if self._source_active:
             self.source_view.navigate(False)
         else:
-            self._navigate_search(forward=False)
+            self._navigate_search("previous")
 
 
     @Slot(int)

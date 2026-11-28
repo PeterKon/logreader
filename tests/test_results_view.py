@@ -195,9 +195,9 @@ class ResultsViewTests(unittest.TestCase):
             entry = label + " 12"
             for character in (0, len(label), len(entry) - 2, len(entry) - 1):
                 with self.subTest(key=key, character=character):
-                    before = editor.top_point(), editor.anchor, editor.caret
                     self.click_painted_point(self.painted_character(entry, character, occurrence))
-                    self.assertEqual((editor.top_point(), editor.anchor, editor.caret), before)
+                    row, start, _ = view._search_matches[0]
+                    self.assertEqual(editor.caret, TextPoint(editor.presentation.display_row(row), start))
                     self.assertEqual(view._results_query.key, key)
                     self.assertTrue(view._search_input.hasFocus())
                     self.assertEqual(view._search_input.selectedText(), label)
@@ -223,8 +223,6 @@ class ResultsViewTests(unittest.TestCase):
         entry = "Twin (regex) 2"
         old_neighbor = self.painted_character(entry, 0, 1)
         self.click_painted_point(self.painted_character(entry))
-        view.find_next()
-        wait_for_search(view)
         hits, current = view._search_matches, view._current_search_match
         name = "😀 " + "Long match name " * 6 + "(regex)"
         view.rename_category("regex_1", name)
@@ -259,11 +257,10 @@ class ResultsViewTests(unittest.TestCase):
         self.app.processEvents()
         point = self.painted_character(name + " 2", len(name) // 2)
         self.assertIs(editor.childAt(point), editor.gutter)
-        before = editor.horizontalScrollBar().value()
-        self.assertGreater(before, 0)
+        self.assertGreater(editor.horizontalScrollBar().value(), 0)
         self.click_painted_point(point)
         self.assertEqual(view._results_query.key, "regex_1")
-        self.assertEqual(editor.horizontalScrollBar().value(), before)
+        self.assertTrue(editor.viewport().rect().intersects(editor.cursorRect()))
 
     def test_summary_hover_press_and_active_search_are_paint_only(self):
         view = self.view
@@ -674,27 +671,27 @@ class ResultsViewTests(unittest.TestCase):
                 identity = editor.result_set_id
                 view.global_scroll.setValue(editor.presentation.display_row(143))
                 wait_for_navigation(view)
-                top = editor.top_point()
                 self.assertTrue(view.activate_pattern_search("regex_1", result_set_id=identity))
                 wait_for_search(view)
                 rows = [30, 150] if combined else [30, 150, 210, 211]
                 self.assertEqual(view._search_input.text(), "IDs (regex)")
-                self.assertEqual(view._search_count_label.text(), f"0 / {len(rows) * 2}")
-                self.assertEqual(editor.top_point(), top)
+                self.assertEqual(view._search_count_label.text(), f"1 / {len(rows) * 2}")
+                first = TextPoint(editor.presentation.display_row(30), 7)
+                self.assertEqual(editor.caret, first)
                 self.assertEqual(list(view.global_scroll.match_rows),
                                  [editor.presentation.display_row(row) for row in rows])
-                formats = self.cursor(150).block().layout().formats()
+                formats = self.cursor(30).block().layout().formats()
                 self.assertEqual([(f.start, f.length) for f in formats], [(7, 2), (11, 2)])
 
-                self.assert_search_scroll_settles_once(view._search_input.returnPressed.emit)
-                self.assertEqual(editor.caret, TextPoint(editor.presentation.display_row(150), 7))
                 self.assertLess(abs(editor.cursorRect().center().y() - editor.viewport().height() / 2),
                                 editor.fontMetrics().height())
+                self.assert_search_scroll_settles_once(view._search_input.returnPressed.emit)
+                self.assertEqual(editor.caret, TextPoint(first.row, 11))
                 hits = view._search_matches
-                current = view._current_search_match
                 self.assertTrue(view.activate_pattern_search("regex_1", result_set_id=identity))
+                wait_for_navigation(view)
                 self.assertIs(view._search_matches, hits)
-                self.assertEqual(view._current_search_match, current)
+                self.assertEqual(editor.caret, first)
                 self.assert_search_scroll_settles_once(view._search_navigation.stepDown)
                 self.assertEqual(editor.caret.column, 11)
                 view.global_scroll.triggerAction(view.global_scroll.SliderAction.SliderToMinimum)
@@ -715,6 +712,7 @@ class ResultsViewTests(unittest.TestCase):
                    side_effect=lambda: float(bool(view._pending_matches))):
             view._search_next_batch()
         self.assertEqual(list(view._pending_matches), [(0, 0, 1)])
+        self.assertEqual(view._current_search_match, 0)
         view.find_next()  # A queued jump for the first regex must not affect the second.
         self.assertTrue(view.activate_pattern_search("regex_1", result_set_id=identity))
         self.assertIs(view._search_work, old_work)
@@ -725,7 +723,7 @@ class ResultsViewTests(unittest.TestCase):
         clear = view._search_input.findChild(QToolButton, "resultsSearchClearButton")
         self.assertTrue(clear.isVisible())
         self.assertEqual(list(view._search_matches), [(0, 5, 8)])
-        self.assertEqual(view._search_count_label.text(), "0 / 1")
+        self.assertEqual(view._search_count_label.text(), "1 / 1")
         self.assertFalse(view.activate_pattern_search("regex_3", result_set_id=identity))
         self.assertFalse(view.activate_pattern_search("unknown", result_set_id=identity))
         view._search_input.selectAll()
@@ -734,6 +732,7 @@ class ResultsViewTests(unittest.TestCase):
         view._search_input.returnPressed.emit()
         wait_for_search(view)
         self.assertEqual(list(view._search_matches), [(0, 9, 21)])
+        self.assertIsNone(view._current_search_match)
         view.activate_pattern_search("regex_1", result_set_id=identity)
         view._paint_decorations()
         self.assertFalse(self.cursor(0).block().layout().formats())
@@ -764,7 +763,7 @@ class ResultsViewTests(unittest.TestCase):
         self.assertEqual(view._search_input.text(), "Selected (regex)")
         self.assertTrue(view._pattern_indicator.isVisible())
         self.assertIs(view._search_matches, hits)
-        self.assertEqual(view._search_count_label.text(), "1 / 2")
+        self.assertEqual(view._search_count_label.text(), "2 / 2")
 
         view.set_source_active(True)
         view.begin_analysis()

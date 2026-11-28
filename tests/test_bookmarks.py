@@ -1194,7 +1194,7 @@ class BookmarkTests(unittest.TestCase):
         self.view._search_input.setText("needle")
         self.view.search_results()
         wait_for_search(self.view)
-        self.view._navigate_search(forward=True)
+        self.view.find_next()
         wait_for_search(self.view)
         self.assertEqual(len(self.view.editor.extraSelections()), 3)
         self.view._search_input.clear()

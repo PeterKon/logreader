@@ -117,14 +117,10 @@ class TabTests(unittest.TestCase):
                 QTest.mouseClick(self.window._analyze_button, Qt.MouseButton.LeftButton)
                 self.wait_for_completion(done)
                 editor = view.editor
-                top = editor.top_point()
                 click_summary_count(view, "HTTP 5xx 1")
                 wait_for_search(view)
-                self.assertEqual(view._search_count_label.text(), f"0 / {copies}")
-                self.assertEqual(editor.top_point(), top)
+                self.assertEqual(view._search_count_label.text(), f"1 / {copies}")
                 self.assertEqual(list(view._search_matches), [(row, 9, 12) for row in range(copies)])
-                QTest.keyClick(view._search_input, Qt.Key.Key_Return)
-                wait_for_search(view)
                 self.assertEqual(editor.caret.column, 9)
                 current = editor.extraSelections()[-1]
                 self.assertEqual(current.cursor.selectedText(), "503")
@@ -133,6 +129,7 @@ class TabTests(unittest.TestCase):
                 QTest.keyClicks(view._search_input, "503")
                 QTest.keyClick(view._search_input, Qt.Key.Key_Return)
                 wait_for_search(view)
+                self.assertEqual(view._search_count_label.text(), f"0 / {copies * 2}")
                 self.assertEqual(list(view._search_matches), [
                     (row, start, start + 3) for row in range(copies) for start in (9, line.rindex("503"))
                 ])
