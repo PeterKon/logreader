@@ -628,15 +628,16 @@ class ResultsViewTests(unittest.TestCase):
                         wait_for_navigation(self.view)
                         wait_source(self.view)
                         self.view._search_input.clear()
+                        self.view._search_input.setFocus()
                         self.view._search_input.setText("needle")
-                        self.view._search_input.returnPressed.emit()
+                        QTest.keyClick(self.view.windowHandle(), Qt.Key.Key_Return)
                         wait_for_search(self.view)
                         wait_source(self.view)
                         self.assertEqual(editor.top_point(), TextPoint(0))
                         for action, row in (
-                            (self.view._search_input.returnPressed.emit, 120),
+                            (lambda: QTest.keyClick(self.view.windowHandle(), Qt.Key.Key_Down), 120),
                             (self.view._search_navigation.stepDown, 220),
-                            (self.view._search_navigation.stepUp, 120),
+                            (lambda: QTest.keyClick(self.view.windowHandle(), Qt.Key.Key_Up), 120),
                             (self.view._search_input.returnPressed.emit, 220),
                         ):
                             self.assert_search_scroll_settles_once(action)

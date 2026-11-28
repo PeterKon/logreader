@@ -7,7 +7,7 @@ from uuid import uuid4
 from PySide6.QtCore import QPoint, QSignalBlocker, Qt, QTimer, Signal, QThreadPool, Slot
 from PySide6.QtGui import QColor, QKeySequence, QTextCharFormat, QTextCursor, QTextLayout
 from PySide6.QtWidgets import QPlainTextEdit, QTextEdit
-from .results_controls import PatternSearch, ResultsControls
+from .results_controls import PatternSearch, ResultsControls, SearchDestination
 from .result_coordinates import TextPoint
 from .retained_editor import SparseResultsEditor
 from .result_scrollbar import ScrollSurface
@@ -407,7 +407,7 @@ class ResultsView(ResultsControls):
         self._sync_search_input()
         self._search_input.setFocus()
         self._search_input.selectAll()
-        self._navigate_search("first")
+        self._navigate_search(0)
         return True
 
     def rename_category(self, key, name):
@@ -651,7 +651,7 @@ class ResultsView(ResultsControls):
                 if not len(self._pending_matches) or self._pending_matches.lines[-1] != row:
                     self._pending_blocks.append(self._editor.presentation.display_row(row))
                 self._pending_matches.append(row, start, end)
-                if self._pending_navigation == "first":
+                if self._pending_navigation is not None and self._pending_navigation == len(self._pending_matches) - 1:
                     self._apply_pending_navigation()
         self._search_timer.start(1)
 
@@ -661,29 +661,33 @@ class ResultsView(ResultsControls):
                 and self._pending_sequence == self._editor.navigation._sequence):
             self._navigate_search(action)
 
-    def _navigate_search(self, action):
+    def _navigate_search(self, destination: SearchDestination):
         if self._closed or not self.results_ready:
             return
         if self._searched_query != self._results_query:
             self._refresh_search_matches()
         matches = self._pending_matches if self.is_searching else self._search_matches
-        if self.is_searching and (action != "first" or not matches):
-            self._pending_navigation = action
-            self._pending_sequence = self._editor.navigation._sequence
+        editor = self._editor
+        if (self.is_searching and isinstance(self._pending_navigation, int) and isinstance(destination, str)
+                and self._pending_sequence == editor.navigation._sequence):
+            # A summary click anchors navigation at the first match even before the scan reaches it.
+            destination = self._pending_navigation + (1 if destination == "next" else -1)
+        if self.is_searching and not (isinstance(destination, int) and 0 <= destination < len(matches)):
+            self._pending_navigation = destination
+            self._pending_sequence = editor.navigation._sequence
             return
         if not matches:
             return
         self._pending_navigation = None
-        editor = self._editor
-        if action == "first":
-            current = 0
+        if isinstance(destination, int):
+            current = destination % len(matches)
         elif self._current_search_match is None or self._search_from_viewport:
             top = editor.top_point()
             index = bisect_left(matches, (top.row, top.column),
                 key=lambda item: (editor.presentation.display_row(item[0]), item[1]))
-            current = (index if action == "next" else index - 1) % len(matches)
+            current = (index if destination == "next" else index - 1) % len(matches)
         else:
-            current = (self._current_search_match + (1 if action == "next" else -1)) % len(matches)
+            current = (self._current_search_match + (1 if destination == "next" else -1)) % len(matches)
         row, start, _ = matches[current]
         self._current_search_match = current
         editor.go_to_search_result(self.model.location(row), start, result_set_id=editor.result_set_id)

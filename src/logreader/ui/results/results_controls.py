@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterator, Literal
 from uuid import uuid4
 
-from PySide6.QtCore import QSignalBlocker, QSize, QTimer, Qt, Signal, Slot
+from PySide6.QtCore import QEvent, QSignalBlocker, QSize, QTimer, Qt, Signal, Slot
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QStackedWidget, QStackedLayout, QVBoxLayout, QWidget
 
@@ -25,6 +25,7 @@ from ..theme import THEME_COLORS, configure_action_button, configure_clear_butto
 
 CheckBoxFactory = Callable[[], QCheckBox]
 SpinBoxFactory = Callable[[], QSpinBox]
+SearchDestination = int | Literal["next", "previous"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +68,7 @@ class ResultsControls(QWidget):
         self._search_work: Iterator[tuple[int, int, int] | None] | None = None
         self._pending_matches = None
         self._pending_blocks = array("I")
-        self._pending_navigation: Literal["first", "next", "previous"] | None = None
+        self._pending_navigation: SearchDestination | None = None
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.timeout.connect(self._search_next_batch)
@@ -173,6 +174,7 @@ class ResultsControls(QWidget):
         self._pattern_indicator.hide()
         self._search_input.textChanged.connect(self._invalidate_search_results)
         self._search_input.returnPressed.connect(self.search_results)
+        self._search_input.installEventFilter(self)
         search_controls_layout.addWidget(self._search_input)
 
         search_button_separator = QFrame(search_controls)
@@ -418,6 +420,19 @@ class ResultsControls(QWidget):
     @Slot()
     def _search_next_batch(self) -> None:
         self._advance_search(self._search_generation)
+
+    def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if (event.type() == QEvent.Type.KeyPress and watched is self._search_input
+                and event.modifiers() == Qt.KeyboardModifier.NoModifier
+                and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)):
+            query = self.source_view.searched_query if self._source_active else self._searched_query
+            if query:
+                if event.key() == Qt.Key.Key_Up:
+                    self.find_previous()
+                else:
+                    self.find_next()
+                return True
+        return super().eventFilter(watched, event)
 
 
     @Slot()
