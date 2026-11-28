@@ -16,7 +16,6 @@ class Fragment:
 class Decoration:
     fragments: list
     kind: str = "structure"
-    first: bool = False
     last: bool = False
 
 
@@ -56,7 +55,6 @@ class PresentationModel:
         summary_start = len(self.runs)
         self._decorations(summary_operations(model.analysis, config), "summary")
         if len(self.runs) > summary_start:
-            self.runs[summary_start].first = True
             self.runs[-1].last = True
         for section in model.sections:
             presentation = section.presentation

@@ -222,7 +222,7 @@ class ProgressiveResultsEditor(StyledWindowEditor):
         if isinstance(entry, int):
             return
         if entry.kind == "summary":
-            block.setUserData(SummaryBlock(first=entry.first, last=entry.last))
+            block.setUserData(SummaryBlock(last=entry.last))
         elif entry.kind == "gap":
             block.setUserData(ExcerptGapBlock())
             if not prepared_gap:

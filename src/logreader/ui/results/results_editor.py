@@ -40,9 +40,8 @@ def size_excerpt_gap(block, font) -> None:
 
 
 class SummaryBlock(StructuralBlock):
-    def __init__(self, *, first=False, last=False) -> None:
+    def __init__(self, *, last=False) -> None:
         super().__init__()
-        self.first = first
         self.last = last
 
 
@@ -81,17 +80,22 @@ class ResultsStructureArea(QWidget):
         offset.setY(offset.y() + editor.viewport().y())
         x = (editor.gutter.x() + offset.x() + GUTTER_LEFT_PADDING
              - editor.document().documentMargin())
-        block = editor.firstVisibleBlock()
+        first_visible = editor.firstVisibleBlock()
+        block = first_visible
         while block.isValid():
             data = block.userData()
             if stop_at_source and not isinstance(data, StructuralBlock):
                 break  # The entire summary precedes the first source row.
             rect = editor.blockBoundingGeometry(block).translated(offset)
+            text_top = rect.top()
+            if block == first_visible and isinstance(data, SummaryBlock):
+                # Fill the editor's top padding without moving the summary text.
+                rect.setTop(min(0, text_top))
             if rect.top() > bottom:
                 break
             if block.isVisible() and isinstance(data, StructuralBlock):
                 summary = data if isinstance(data, SummaryBlock) else None
-                yield block, summary, rect, QPointF(x + (6 if summary else 0), rect.top())
+                yield block, summary, rect, QPointF(x + (6 if summary else 0), text_top)
             block = block.next()
 
     def _pattern_at(self, point):
@@ -239,9 +243,8 @@ class ResultsStructureArea(QWidget):
         painter.setClipRect(event.rect())
         painter.setPen(QColor(THEME_COLORS["body"]))
         for block, summary, rect, origin in self._structural_rows(event.rect().bottom()):
-            background_top = min(0, rect.top()) if summary and summary.first and block.blockNumber() == 0 else rect.top()
             painter.fillRect(
-                QRectF(0, background_top, self.width(), rect.bottom() - background_top),
+                QRectF(0, rect.top(), self.width(), rect.height()),
                 QColor(THEME_COLORS["summary_background" if summary else "background"]),
             )
             block.layout().draw(painter, origin, self._summary_formats(block) if summary else [])

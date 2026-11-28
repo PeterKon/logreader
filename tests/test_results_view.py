@@ -539,6 +539,21 @@ class ResultsViewTests(unittest.TestCase):
         self.assertEqual(self.cursor(2).block().blockNumber(),
                          self.cursor(1).block().blockNumber() + 1)
 
+    def test_top_padding_follows_summary_when_scrolling(self):
+        editor = self.render(("ERROR: event",) * 80,
+                             LogreaderConfig(enabled_patterns=("error_colon", "fatal")))
+        first_result = self.view._source_map.block(0)
+        for row, color in ((0, "summary_background"), (1, "summary_background"),
+                           (first_result, "background")):
+            with self.subTest(row=row):
+                self.view.global_scroll.setValue(row)
+                wait_for_navigation(self.view)
+                self.assertEqual(editor.top_point().row, row)
+                image = editor.grab().toImage()
+                for x in (editor.gutter.geometry().center().x(), editor.viewport().geometry().center().x()):
+                    self.assertEqual(image.pixelColor(round(x * image.devicePixelRatio()), 0).name(),
+                                     THEME_COLORS[color])
+
     def test_summary_and_headings_paint_above_gutter_after_timing_insertion(self):
         editor = self.render(("Matches:", "ERROR: sample", "after"),
                              LogreaderConfig(context=1, combined_view=False,
