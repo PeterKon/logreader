@@ -182,7 +182,7 @@ QLabel#filterExclusions {{
 QWidget#resultsHeader {{
     background-color: {THEME_COLORS['ui_canvas']};
     border: none;
-    border-bottom: 1px solid {THEME_COLORS['scrollbar_track']};
+    border-bottom: 1px solid {THEME_COLORS['ui_border']};
     border-top: 1px solid {THEME_COLORS['ui_border']};
 }}
 QWidget#resultsHeader QPushButton#maximizeResultsButton,
