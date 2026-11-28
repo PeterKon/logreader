@@ -16,6 +16,7 @@ from ..widgets.search_widgets import SearchMarkerScrollBar
 from .results_style import _results_editor_style_sheet
 from .results_model import ResultLocation, SourceLocation
 from ..source_view import SourceView
+from ..view_menu import view_navigation_icons
 from .result_coordinates import TextPoint
 from ..widgets.input_menus import InputContextMenu, ScrollbarContextMenu
 from ..widgets.menu_style import style_menu
@@ -100,8 +101,13 @@ class ResultsControls(QWidget):
         self._maximize_button.setToolTip("Expand results window")
         self._maximize_button.clicked.connect(self.toggle_maximized)
         header_layout.addWidget(self._maximize_button)
+        # Add four transparent pixels between the 16 px menu symbol and the label.
+        icon_size = QSize(20, 16)
+        self._navigation_icons = view_navigation_icons(width=icon_size.width())
         self._source_button = QPushButton("Go to source")
         self._source_button.setObjectName("sourceToggleButton")
+        self._source_button.setIcon(self._navigation_icons["source"])
+        self._source_button.setIconSize(icon_size)
         self._source_button.setToolTip("Open the original file")
         configure_action_button(self._source_button)
         self._source_button.clicked.connect(self.toggle_source)

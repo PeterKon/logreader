@@ -189,9 +189,6 @@ QWidget#resultsHeader QPushButton#maximizeResultsButton,
 QWidget#resultsHeader QPushButton#sourceToggleButton {{
     background-color: {THEME_COLORS['background']};
 }}
-QWidget#resultsHeader QPushButton#sourceToggleButton[sourceActive="true"] {{
-    background-color: {THEME_COLORS['ui_island']};
-}}
 QLineEdit#sourceGoToLine {{
     background-color: {THEME_COLORS['background']};
     border-right: none;

@@ -4,17 +4,19 @@ from PySide6.QtGui import QIcon, QPainterPath
 from .menu_icons import menu_icon, stroke
 
 
-def view_menu_icons() -> dict[str, QIcon]:
-    paths = {}
-
-    source = paths["source"] = QPainterPath()
+def view_navigation_icons(*, width: int = 16) -> dict[str, QIcon]:
+    source = QPainterPath()
     stroke(source, (8, 1), (2, 1), (2, 13), (12, 13), (12, 5), (8, 1), (8, 5), (12, 5))
     stroke(source, (4.5, 8), (9.5, 8))
     stroke(source, (4.5, 10.5), (9.5, 10.5))
-    results = paths["results"] = QPainterPath()
+    results = QPainterPath()
     for y, left, right in ((3, 1, 13), (7, 3, 11), (11, 5, 9)):
         stroke(results, (left, y), (right, y))
+    return {"source": menu_icon(source, width=width), "results": menu_icon(results, width=width)}
 
+
+def view_menu_icons() -> dict[str, QIcon]:
+    paths = {}
     for name, top_tip, top_tail, bottom_tip, bottom_tail in (
         ("expand", 0.5, 4.5, 13.5, 9.5),
         ("restore", 4.5, 0.5, 9.5, 13.5),
@@ -40,4 +42,4 @@ def view_menu_icons() -> dict[str, QIcon]:
     reset.arcTo(circle, 150, -300)
     stroke(reset, (1.5, 1), (1.5, 4.5), (5, 4.5))
 
-    return {name: menu_icon(path) for name, path in paths.items()}
+    return view_navigation_icons() | {name: menu_icon(path) for name, path in paths.items()}
