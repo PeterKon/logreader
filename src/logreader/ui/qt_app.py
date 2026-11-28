@@ -504,7 +504,7 @@ QCheckBox:disabled {{
     color: {THEME_COLORS['ui_disabled_text']};
 }}
 QStatusBar {{
-    background-color: {THEME_COLORS['background']};
+    background-color: {THEME_COLORS['ui_canvas']};
     border-top: none;
     color: {THEME_COLORS['ui_muted']};
 }}
