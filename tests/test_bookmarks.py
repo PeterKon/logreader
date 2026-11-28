@@ -1199,8 +1199,12 @@ class BookmarkTests(unittest.TestCase):
         self.assertEqual(len(self.view.editor.extraSelections()), 3)
         self.view._search_input.clear()
         self.assertEqual(len(self.view.editor.extraSelections()), 2)
+        document = self.view.editor.document()
+        row = self.view.model.resolve(location)
+        bookmarked_block = document.findBlockByNumber(self.view._source_map.block(row))
         for text, role in (("prefix", "matched_text"), ("ERROR:", "match")):
-            cursor = self.view.editor.document().find(text)
+            cursor = document.find(text, QTextCursor(bookmarked_block))
+            self.assertEqual(cursor.block(), bookmarked_block)
             self.assertEqual(cursor.charFormat().foreground().color().name(), THEME_COLORS[role])
         self.view.editor.selectAll()
         self.assertEqual(self.view.editor.createMimeDataFromSelection().text(),
