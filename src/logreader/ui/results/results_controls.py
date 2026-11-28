@@ -8,7 +8,7 @@ from typing import Callable, Iterator, Literal
 from uuid import uuid4
 
 from PySide6.QtCore import QEvent, QSignalBlocker, QSize, QTimer, Qt, Signal, Slot
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtGui import QFontDatabase, QKeySequence, QShortcut
 from PySide6.QtWidgets import QCheckBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSpinBox, QStackedWidget, QStackedLayout, QVBoxLayout, QWidget
 
 from ..bookmarks import ResultsBookmarks
@@ -175,6 +175,8 @@ class ResultsControls(QWidget):
         self._search_input.textChanged.connect(self._invalidate_search_results)
         self._search_input.returnPressed.connect(self.search_results)
         self._search_input.installEventFilter(self)
+        self._find_shortcut = QShortcut(QKeySequence.StandardKey.Find, self._search_input)
+        self._find_shortcut.activated.connect(self._focus_search_input)
         search_controls_layout.addWidget(self._search_input)
 
         search_button_separator = QFrame(search_controls)
@@ -374,6 +376,11 @@ class ResultsControls(QWidget):
     def is_maximized(self) -> bool:
         return self._maximized
 
+
+    @Slot()
+    def _focus_search_input(self) -> None:
+        self._search_input.setFocus()
+        self._search_input.selectAll()
 
     def focus_editor(self) -> None:
         self._search_input.deselect()

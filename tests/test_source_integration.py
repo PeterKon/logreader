@@ -277,7 +277,8 @@ class SourceIntegrationTests(SourceViewCase):
         source_state = self.reading_state(source)
         source_matches, source_current = self.source.matches, self.source.current_match
         for _ in range(3):
-            self.view.set_source_active(False)
+            QTest.mouseClick(source.viewport(), Qt.MouseButton.BackButton)
+            QTest.mouseClick(result.viewport(), Qt.MouseButton.BackButton)
             wait_for_navigation(self.view)
             wait_for_search(self.view)
             self.assertEqual(self.reading_state(result), result_state)
@@ -285,7 +286,8 @@ class SourceIntegrationTests(SourceViewCase):
             self.assertEqual(self.view._current_search_match, result_current)
             self.assertEqual(self.view._search_input.text(), "needle")
             self.assertTrue(self.view._line_wrap_check.isChecked())
-            self.view.set_source_active(True)
+            QTest.mouseClick(result.viewport(), Qt.MouseButton.ForwardButton)
+            QTest.mouseClick(source.viewport(), Qt.MouseButton.ForwardButton)
             self.settle_source()
             self.wait_source_search()
             self.assertEqual(self.reading_state(source), source_state)

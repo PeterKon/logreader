@@ -405,8 +405,7 @@ class ResultsView(ResultsControls):
             return False
         self._results_query = PatternSearch(result_set_id, key)
         self._sync_search_input()
-        self._search_input.setFocus()
-        self._search_input.selectAll()
+        self._focus_search_input()
         self._navigate_search(0)
         return True
 

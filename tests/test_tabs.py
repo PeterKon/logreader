@@ -703,6 +703,23 @@ class TabTests(unittest.TestCase):
         self.assertTrue(first.controls_container.isHidden())
         self.assertFalse(self.window._tabs.isHidden())
 
+    def test_ctrl_f_selects_the_active_views_search_text_without_submitting(self):
+        self.window.show()
+        self.window.activateWindow()
+        self.open_log("first.log")
+        page = self.open_log("second.log")
+        view = page.results_view
+        page.filter_panel._tabs.setCurrentIndex(2)
+        for source_active, query in ((False, "ERROR"), (True, "example")):
+            with self.subTest(source=source_active):
+                view.set_source_active(source_active)
+                view._search_input.setText(query)
+                page.filter_panel._custom_pattern.setFocus()
+                QTest.keyClick(self.window.windowHandle(), Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+                self.assertTrue(view._search_input.hasFocus())
+                self.assertEqual(view._search_input.selectedText(), query)
+                self.assertIsNone(view.source_view.searched_query if source_active else view._searched_query)
+
     def test_keyboard_navigation_wraps_from_controls_and_maximized_results(self):
         self.window.show()
         self.window.activateWindow()

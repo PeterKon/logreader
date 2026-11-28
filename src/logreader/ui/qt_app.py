@@ -715,7 +715,16 @@ class LogreaderWindow(TitleBarWindow):
         apply_title_bar_colors(self)
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        """Route file drops over every child control through normal file loading."""
+        """Handle window-wide input and menu events."""
+
+        if (event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
+                             QEvent.Type.MouseButtonRelease)
+                and event.button() in (Qt.MouseButton.BackButton, Qt.MouseButton.ForwardButton)
+                and isinstance(watched, QWidget) and watched.window() is self and self._document is not None):
+            if event.type() == QEvent.Type.MouseButtonRelease:
+                self._document.results_view.set_source_active(event.button() == Qt.MouseButton.ForwardButton)
+            event.accept()
+            return True
 
         if watched in (getattr(self, "_view_menu", None), getattr(self, "_zoom_menu", None)):
             action = None
