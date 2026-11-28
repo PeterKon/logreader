@@ -5,10 +5,10 @@ from bisect import bisect_left, bisect_right
 from time import perf_counter
 from uuid import uuid4
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QTextCursor
 from PySide6.QtWidgets import (
-    QFrame, QHBoxLayout, QLineEdit, QPushButton, QTextEdit, QToolTip,
+    QApplication, QFrame, QHBoxLayout, QLineEdit, QPushButton, QScrollBar, QTextEdit, QToolTip,
     QVBoxLayout, QWidget,
 )
 
@@ -20,7 +20,6 @@ from .source_model import SourcePresentation
 from .source_search import SourceMatches, iter_source_matches
 from .theme import THEME_COLORS, configure_action_button
 from .widgets.input_menus import InputContextMenu, ScrollbarContextMenu
-from .widgets.line_number_editor import full_width_selections
 
 
 class SourceView(QWidget):
@@ -188,7 +187,7 @@ class SourceView(QWidget):
             old.deleteLater()
         self.loader = None
         self.lines, self.total_line_count = lines, total
-        self.target_line = None
+        self.clear_target()
         self.bookmarked_lines.clear()
         self.query = self.search_status = ""
         self.search_status_changed.emit("")
@@ -243,6 +242,7 @@ class SourceView(QWidget):
         self._schedule_decorations()
 
     def suspend(self):
+        self.clear_target()
         editor = self.editor
         if self._saved_position is None:
             self._saved_position = (editor.result_set_id, editor.top_point(), editor.anchor,
@@ -276,14 +276,37 @@ class SourceView(QWidget):
         QToolTip.hideText()
         self.goto_input.setToolTip("Enter a line number to jump to")
         self.goto_input.setText(f"{number:,}".replace(",", " "))
+        self.clear_target()
+        self._use_viewport_anchor()
         if highlight:
             self.target_line = number
+            QApplication.instance().installEventFilter(self)
         self._saved_position = None
-        self._use_viewport_anchor()
         self._materialized = True
-        return self.editor.jump_to(TextPoint(row), center=center)
+        if self.editor.jump_to(TextPoint(row), center=center):
+            return True
+        self.clear_target()
+        return False
+
+    def clear_target(self):
+        if self.target_line is not None:
+            self.target_line = None
+            QApplication.instance().removeEventFilter(self)
+            self.editor.set_context_target(None)
+
+    def eventFilter(self, watched, event):
+        # The editor, toolbar and bookmark strip share the parent results panel.
+        # Catch keys before dispatch so Enter can establish a new go-to target.
+        if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
+                            QEvent.Type.ShortcutOverride, QEvent.Type.ContextMenu):
+            panel = self.parentWidget()
+            if (isinstance(watched, QWidget) and not isinstance(watched, QScrollBar)
+                    and (watched is panel or panel.isAncestorOf(watched))):
+                self.clear_target()
+        return super().eventFilter(watched, event)
 
     def _show_line_error(self, message):
+        self.clear_target()
         self.goto_input.setToolTip(message)
         QToolTip.showText(self.goto_input.mapToGlobal(self.goto_input.rect().bottomLeft()), message, self.goto_input)
 
@@ -329,6 +352,10 @@ class SourceView(QWidget):
         editor = self.editor
         if not editor.isVisible():
             return
+        if self.target_line is not None:
+            target = editor._block(self.target_line - self.first_line)
+            if target.isValid() and target != editor._context_target:
+                editor.set_context_target(target)
         # Only visible rows and visible columns participate, including on a
         # giant wrapped line. No match causes offscreen insertion or shaping.
         visible = editor.visible_ranges()
@@ -346,11 +373,8 @@ class SourceView(QWidget):
         bookmarks = {block.blockNumber(): True for row, block, *_ in visible
                      if self.first_line + row in self.bookmarked_lines}
         spans = []
-        target = current = None
+        current = None
         for row, block, left, right in visible:
-            number = self.first_line + row
-            if number == self.target_line and number not in self.bookmarked_lines:
-                target = block
             low = bisect_left(self.matches.lines, row)
             high = bisect_right(self.matches.lines, row, lo=low)
             index = max(low, bisect_left(self.matches.starts, left, lo=low, hi=high) - 1)
@@ -370,8 +394,7 @@ class SourceView(QWidget):
         # QTextCursor follows insertions before its block. Stable block identity
         # avoids repainting an unchanged long line on every buffer insertion.
         key = (tuple((b, start, end) for b, start, end in spans),
-               target, current,
-               tuple(bookmarks))
+               current, tuple(bookmarks))
         if key == self._selection_key:
             return
         self._selection_key = key
@@ -379,8 +402,6 @@ class SourceView(QWidget):
             if bookmarks != editor._bookmark_blocks:
                 editor.set_bookmarked_blocks(bookmarks)
             selections = []
-            if target is not None:
-                selections.extend(full_width_selections(target, QColor(THEME_COLORS["selection"])))
             for block, start, end in spans:
                 selection = self._match_selection(block, start, end, "ui_primary", "#ffffff")
                 if block.blockNumber() in bookmarks:
@@ -411,6 +432,7 @@ class SourceView(QWidget):
     def set_query(self, query):
         if query == self.query:
             return
+        self.clear_target()
         self.cancel_search()
         self.query = query
 
@@ -433,6 +455,7 @@ class SourceView(QWidget):
         self._schedule_decorations()
 
     def search(self):
+        self.clear_target()
         if self.query == self.searched_query:
             self.navigate(True)
             return
@@ -474,6 +497,7 @@ class SourceView(QWidget):
         self._search_timer.start(1)
 
     def navigate(self, forward):
+        self.clear_target()
         if self.searched_query != self.query:
             self.search()
         if self.is_searching:

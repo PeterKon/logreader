@@ -358,6 +358,7 @@ class ResultsControls(QWidget):
         return SourceLocation(self._snapshot_id, number)
 
     def _source_context_menu(self, point) -> None:
+        self.source_view.clear_target()
         location = self.source_location_at(point)
         self._exec_line_context_menu(self.source_view.editor, point, location)
 
@@ -389,6 +390,7 @@ class ResultsControls(QWidget):
         if maximized == self._maximized:
             return
 
+        self.source_view.clear_target()
         self._maximized = maximized
         if maximized:
             self._maximize_button.setIcon(self._contract_icon)

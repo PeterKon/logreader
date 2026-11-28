@@ -32,34 +32,72 @@ class SourceInteractionTests(SourceViewCase):
         self.source.editor.navigate_to(point, move_caret=True)
         self.settle_source()
 
-    def test_go_to_line_highlights_every_wrapped_row_after_wrap_toggles(self):
+    def test_go_to_line_outlines_the_wrapped_line_until_a_click_or_key_press(self):
         editor = self.open_source(("before", "long line 😀 " * 40, "after"), wrapped=True)
         self.source.goto_input.setText("2")
         self.source.goto_button.click()
         wait_source(self.view)
-        for wrapped in (True, False, True):
-            with self.subTest(wrapped=wrapped):
-                self.view.set_line_wrapping(wrapped)
+        block = editor._block(1)
+        self.assertGreater(block.layout().lineCount(), 1)
+        self.assertEqual(editor.caret, TextPoint(1))
+        self.assertFalse(editor.textCursor().hasSelection())
+        rect = editor.blockBoundingGeometry(block).translated(editor.contentOffset())
+        image = editor.viewport().grab().toImage()
+        scale = image.devicePixelRatio()
+        x = image.width() - 10
+        for y in (rect.top() + 0.5, rect.bottom() - 0.5):
+            self.assertEqual(image.pixelColor(x, int(y * scale)).name(), THEME_COLORS["ui_accent"])
+        self.assertEqual(image.pixelColor(x, int((rect.top() + 2) * scale)).name(), THEME_COLORS["background"])
+
+        for name, action in (
+            ("viewport", lambda: QTest.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(20, 30))),
+            ("gutter", lambda: QTest.mouseClick(editor.gutter, Qt.MouseButton.LeftButton)),
+            ("keyboard", lambda: QTest.keyClick(editor, Qt.Key.Key_Down)),
+            ("search field", lambda: QTest.mouseClick(self.view._search_input, Qt.MouseButton.LeftButton)),
+        ):
+            with self.subTest(action=name):
+                self.source.goto_button.click()
                 wait_source(self.view)
-                block = editor.document().findBlockByNumber(editor.ranges.block_for(1))
-                layout = block.layout()
-                if wrapped:
-                    self.assertGreater(layout.lineCount(), 1)
-                else:
-                    self.assertEqual(layout.lineCount(), 1)
-                rect = editor.blockBoundingGeometry(block).translated(editor.contentOffset())
-                image = editor.viewport().grab().toImage()
-                for visual_line in range(layout.lineCount()):
-                    y = int(rect.top() + layout.lineAt(visual_line).y() + 2)
-                    self.assertTrue(0 <= y < image.height())
-                    self.assertEqual(image.pixelColor(image.width() - 10, y).name(),
-                                     THEME_COLORS["selection"])
-                after = block.next()
-                y = int(editor.blockBoundingGeometry(after).translated(editor.contentOffset()).top() + 2)
-                self.assertNotEqual(image.pixelColor(image.width() - 10, y).name(),
-                                    THEME_COLORS["selection"])
-                self.assertEqual(editor.caret, TextPoint(1))
-                self.assertFalse(editor.textCursor().hasSelection())
+                self.assertEqual(editor._context_target, block)
+                action()
+                wait_source(self.view)
+                self.assertIsNone(editor._context_target)
+
+    def test_destination_outline_survives_wheel_and_scrollbar_drags(self):
+        editor = self.open_source(f"row {i}: " + "text " * 100 for i in range(600))
+        self.source.go_to_line(300)
+        wait_source(self.view)
+        block = editor._block(299)
+        top = editor.top_point()
+        self.wheel(editor, angle=-120)
+        self.finish_wheel(editor)
+        wait_source(self.view)
+        self.assertGreater(editor.top_point().row, top.row)
+        self.assertEqual(editor._context_target, block)
+
+        for bar, delta in ((self.source.global_scroll, QPoint(0, 100)),
+                           (editor.horizontalScrollBar(), QPoint(100, 0))):
+            with self.subTest(orientation=bar.orientation()):
+                start = existing.slider_rect(bar).center()
+                value = bar.value()
+                QTest.mousePress(bar, Qt.MouseButton.LeftButton, pos=start)
+                QTest.mouseMove(bar, start + delta)
+                QTest.mouseRelease(bar, Qt.MouseButton.LeftButton, pos=start + delta)
+                wait_source(self.view)
+                self.assertGreater(bar.value(), value)
+                self.assertEqual(editor._context_target, block)
+                bar.setValue(value)
+                wait_source(self.view)
+                self.assertEqual(editor._context_target, block)
+
+    def test_input_before_a_distant_jump_finishes_dismisses_the_pending_outline(self):
+        editor = self.open_source(f"row {i}" for i in range(5000))
+        self.source.go_to_line(4500)
+        self.assertFalse(editor.ranges.contains(4499))
+        QTest.mouseClick(self.source.goto_input, Qt.MouseButton.LeftButton)
+        wait_source(self.view)
+        self.assertEqual(editor.caret, TextPoint(4499))
+        self.assertIsNone(editor._context_target)
 
     def test_copy_all_and_unloaded_endpoints_keep_exact_snapshot_text(self):
         lines = tuple("" if i % 11 == 0 else f"row {i:04} \tα😀\u00a0omega  " for i in range(800))
@@ -241,8 +279,6 @@ class SourceInteractionTests(SourceViewCase):
         points = TextPoint(450, 13), TextPoint(450, 110)
         editor.select(*points)
         selected = editor.selected_text()
-        self.source.target_line = None
-        self.source._refresh()
         horizontal = editor.horizontalScrollBar()
         horizontal.setValue(750)
         self.assertGreater(horizontal.value(), 0)

@@ -454,16 +454,19 @@ class ResultsView(ResultsControls):
     def zoom(self, steps: int) -> None:
         if self._results_stale and not self.source_active:
             return
+        self.source_view.clear_target()
         editor = self.source_view.editor if self.source_active else self._editor
         editor.zoomIn(steps)
 
     def reset_zoom(self) -> None:
         if self._results_stale and not self.source_active:
             return
+        self.source_view.clear_target()
         editor = self.source_view.editor if self.source_active else self._editor
         editor.setFont(self._default_source_font if self.source_active else self._default_results_font)
 
     def set_line_wrapping(self, enabled):
+        self.source_view.clear_target()
         self._line_wrapping = enabled
         self.source_view.editor.request_wrapping(enabled)
         self._editor.request_wrapping(enabled)

@@ -304,7 +304,7 @@ class SourceViewTests(unittest.TestCase):
         wait_source(self.view)
         self.assertEqual(self.source.target_line, 10002)
         self.assertEqual(self.source.editor.textCursor().block().text(), lines[1])
-        self.assertTrue(self.source.editor.extraSelections())
+        self.assertEqual(self.source.editor._context_target, self.source.editor.textCursor().block())
         self.view.toggle_source()
         wait_source(self.view)
         self.view.reset_for_loaded_file("replacement")
@@ -330,7 +330,7 @@ class SourceViewTests(unittest.TestCase):
         self.view.find_next()
         wait_source(self.view)
         self.assertEqual(self.source.current_match, 0)
-        self.assertEqual(self.source.target_line, 121)
+        self.assertIsNone(self.source.editor._context_target)
         self.view.set_line_wrapping(True)
         self.view.toggle_source()
         wait_source(self.view)
@@ -521,7 +521,7 @@ class SourceViewTests(unittest.TestCase):
         self.assertEqual(second.results_view.source_view.editor._block(0).text(), "second")
         self.window._select_document(self.page)
         self.assertTrue(self.view.source_active)
-        self.assertEqual(self.source.target_line, 2200)
+        self.assertEqual(self.source.editor.caret.row, 2199)
         self.assertEqual(self.view._search_input.text(), "needle")
 
 
