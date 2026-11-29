@@ -9,6 +9,7 @@ notices = root / "packaging" / "windows-x64"
 datas = [
     (str(icon), "logreader/assets"),
     (str(icon.with_suffix(".png")), "logreader/assets"),
+    (str(icon.with_name("logreader-help.svg")), "logreader/assets"),
     (str(root / "LICENSE"), "licenses/Logreader"),
     (str(notices / "THIRD-PARTY-*.txt"), "."),
     (str(notices / "licenses"), "licenses"),

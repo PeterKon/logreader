@@ -3,6 +3,8 @@
 from pathlib import Path
 import sys
 
+# The Windows logreader launcher needs Qt6Svg loaded before QIcon opens an SVG.
+from PySide6 import QtSvg  # noqa: F401
 from PySide6.QtGui import QBitmap, QIcon, QPixmap, QRegion
 
 
@@ -13,6 +15,10 @@ LOGO_PATH = ICON_PATH.with_suffix(".png")
 
 def application_icon() -> QIcon:
     return QIcon(str(ICON_PATH))
+
+
+def about_menu_icon() -> QIcon:
+    return QIcon(str(ICON_PATH.with_name("logreader-help.svg")))
 
 
 def application_logo() -> QPixmap:

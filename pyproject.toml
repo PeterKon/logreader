@@ -38,7 +38,7 @@ build = ["pyinstaller>=6,<7"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-logreader = ["assets/*.ico", "assets/*.png"]
+logreader = ["assets/*.ico", "assets/*.png", "assets/*.svg"]
 
 [tool.setuptools.dynamic]
 version = {attr = "logreader.__version__"}

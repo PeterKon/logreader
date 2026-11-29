@@ -23,6 +23,7 @@ try:
     from logreader.ui.about import AboutDialog
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
+    from logreader.ui.theme import THEME_COLORS
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:
@@ -322,6 +323,10 @@ class TabTests(unittest.TestCase):
         window.show()
         menu = window.title_menus.findChild(QMenu, "helpMenu")
         action = next(action for action in menu.actions() if action.text() == "About Logreader")
+        image = action.icon().pixmap(16, 16).toImage()
+        colors = (image.pixelColor(x, y) for y in range(image.height()) for x in range(image.width()))
+        self.assertEqual({color.name() for color in colors if color.alpha() == 255},
+                         {THEME_COLORS["ui_muted"]})
         action.trigger()
         dialog = window.findChild(AboutDialog)
         self.assertTrue(dialog.isVisible())

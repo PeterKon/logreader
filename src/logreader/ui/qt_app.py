@@ -50,7 +50,7 @@ from ..config import APP_VERSION, LogreaderConfig
 from ..recent_files import record_recent_file
 from ..session_snapshot import SavedSession, SessionTab
 from .about import ABOUT_TITLE, AboutDialog
-from .app_icon import application_icon, application_logo, set_windows_app_id
+from .app_icon import about_menu_icon, application_icon, application_logo, set_windows_app_id
 from .document_page import DocumentPage
 from .file_labels import file_label
 from .menu_icons import KEYBOARD_PATH, menu_icon
@@ -652,7 +652,7 @@ class LogreaderWindow(TitleBarWindow):
         help_menu.addAction(menu_icon(KEYBOARD_PATH), SHORTCUTS_TITLE).triggered.connect(
             self._show_shortcut_reference
         )
-        help_menu.addAction(self.windowIcon(), ABOUT_TITLE).triggered.connect(self._show_about)
+        help_menu.addAction(about_menu_icon(), ABOUT_TITLE).triggered.connect(self._show_about)
 
     @Slot()
     def _show_shortcut_reference(self) -> None:
