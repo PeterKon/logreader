@@ -64,6 +64,7 @@ class ResultsControls(QWidget):
         self._current_search_match: int | None = None
         self._searched_query: str | PatternSearch | None = None
         self._search_from_viewport = True
+        self._search_wheel_remainder = 0.0
         self._search_generation = 0
         self._search_work: Iterator[tuple[int, int, int] | None] | None = None
         self._pending_matches = None
@@ -204,6 +205,7 @@ class ResultsControls(QWidget):
             "}"
         )
         self._search_navigation.lineEdit().hide()
+        self._search_navigation.installEventFilter(self)
         self._search_navigation.valueChanged.connect(
             self._navigate_from_search_arrows
         )
@@ -429,6 +431,8 @@ class ResultsControls(QWidget):
         self._advance_search(self._search_generation)
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.Wheel and self._handle_search_wheel(watched, event):
+            return True
         if (event.type() == QEvent.Type.KeyPress and watched is self._search_input
                 and event.modifiers() == Qt.KeyboardModifier.NoModifier
                 and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)):
@@ -440,6 +444,37 @@ class ResultsControls(QWidget):
                     self.find_next()
                 return True
         return super().eventFilter(watched, event)
+
+    def _handle_search_wheel(self, watched, event) -> bool:
+        if self._source_active or event.modifiers() != Qt.KeyboardModifier.ShiftModifier:
+            self._search_wheel_remainder = 0.0
+            return False
+        delta = event.angleDelta()
+        units_per_step = 120
+        if delta.isNull():
+            delta = event.pixelDelta()
+            units_per_step = max(1, self._editor.fontMetrics().height())
+        if abs(delta.y()) <= abs(delta.x()):
+            self._search_wheel_remainder = 0.0
+            return False
+        if not self._searched_query or not self.results_ready:
+            # The arrow spin box would otherwise submit the text on a wheel step.
+            if watched is self._search_navigation:
+                event.ignore()
+                return True
+            return False
+
+        self._editor._cancel_wheel()
+        if event.phase() == Qt.ScrollPhase.ScrollBegin or self._search_wheel_remainder * delta.y() < 0:
+            self._search_wheel_remainder = 0.0
+        self._search_wheel_remainder += delta.y() / units_per_step
+        steps = int(round(self._search_wheel_remainder, 9))
+        self._search_wheel_remainder -= steps
+        navigate = self.find_previous if steps > 0 else self.find_next
+        for _ in range(abs(steps)):
+            navigate()
+        event.accept()
+        return True
 
 
     @Slot()

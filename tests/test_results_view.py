@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from qt_helpers import painted_character, qt_application, retire_window, wait_source
 from PySide6.QtCore import QPoint, QRect, Qt
-from PySide6.QtGui import QContextMenuEvent, QFont, QTextCursor
+from PySide6.QtGui import QContextMenuEvent, QFont, QTextCursor, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QToolButton
 
@@ -662,6 +662,67 @@ class ResultsViewTests(unittest.TestCase):
                             self.assertLess(abs(editor.cursorRect().center().y() - editor.viewport().height() / 2),
                                             editor.fontMetrics().height())
                             self.assertTrue(editor.viewport_evidence()["useful"])
+
+    def wheel_over(self, widget, angle, modifiers=Qt.KeyboardModifier.ShiftModifier):
+        point = widget.mapTo(self.view, widget.rect().center())
+        wheel = QWheelEvent(point, self.view.mapToGlobal(point), QPoint(), QPoint(0, angle),
+                            Qt.MouseButton.NoButton, modifiers, Qt.ScrollPhase.NoScrollPhase, False)
+        self.app.sendEvent(self.view.windowHandle(), wheel)
+
+    def test_shift_wheel_navigates_submitted_searches_from_the_viewer_and_search_bar(self):
+        view = self.view
+        editor = self.render(("ERROR: hit hit", "ERROR: hit"))
+        field = view._search_input
+        for pattern in (False, True):
+            with self.subTest(pattern=pattern):
+                if pattern:
+                    view.activate_pattern_search("error_colon", result_set_id=editor.result_set_id)
+                else:
+                    field.setText("hit")
+                    field.setFocus()
+                    QTest.keyClick(field, Qt.Key.Key_Return)
+                wait_for_search(view)
+                if not pattern:
+                    self.wheel_over(editor.viewport(), -120)
+                    wait_for_navigation(view)
+                first = editor.caret
+                self.assertEqual(view._current_search_match, 0)
+                self.wheel_over(editor.viewport(), 120)
+                wait_for_navigation(view)
+                self.assertEqual(view._current_search_match, len(view._search_matches) - 1)
+                editor.setFocus()
+                self.wheel_over(field, -120)
+                wait_for_navigation(view)
+                self.assertEqual(view._current_search_match, 0)
+                self.assertEqual(editor.caret, first)
+                self.wheel_over(editor.gutter, -60)
+                self.assertEqual(view._current_search_match, 0)
+                self.wheel_over(editor.gutter, -60)
+                wait_for_navigation(view)
+                self.assertEqual(view._current_search_match, 1)
+                self.wheel_over(view._search_navigation, 240)
+                wait_for_navigation(view)
+                self.assertEqual(view._current_search_match, len(view._search_matches) - 1)
+
+    def test_shift_wheel_requires_an_active_results_search_and_ctrl_wheel_zooms(self):
+        view = self.view
+        editor = self.render(("ERROR: hit",) * 80)
+        field = view._search_input
+        field.setText("hit")
+        field.returnPressed.emit()
+        wait_for_search(view)
+        size = editor.font().pointSizeF()
+        self.wheel_over(editor.viewport(), 120, Qt.KeyboardModifier.ControlModifier)
+        self.assertGreater(editor.font().pointSizeF(), size)
+        self.assertIsNone(view._current_search_match)
+
+        for text in ("ERROR", ""):
+            field.setText(text)
+            for widget in (editor.viewport(), field, view._search_navigation):
+                self.wheel_over(widget, -120)
+            wait_for_search(view)
+            self.assertIsNone(view._searched_query)
+            self.assertIsNone(view._current_search_match)
 
     def test_reset_releases_completed_model_and_clears_gutter_projection_and_navigation(self):
         self.render(("ERROR: sample",))
