@@ -287,6 +287,7 @@ class ResultsControls(QWidget):
         self._connect_source_editor(self.source_view.editor)
 
     def _connect_source_editor(self, source_editor):
+        self._install_search_wheel_filter(self.source_view.surface)
         source_editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         source_editor.customContextMenuRequested.connect(self._source_context_menu)
         source_editor.gutter.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -295,6 +296,11 @@ class ResultsControls(QWidget):
                 source_editor.viewport().mapFromGlobal(source_editor.gutter.mapToGlobal(point))
             )
         )
+
+    def _install_search_wheel_filter(self, surface):
+        editor = surface.editor
+        for widget in (editor, editor.viewport(), editor.gutter, surface.global_scroll):
+            widget.installEventFilter(self)
 
     @property
     def source_active(self) -> bool:
@@ -430,41 +436,45 @@ class ResultsControls(QWidget):
     def _search_next_batch(self) -> None:
         self._advance_search(self._search_generation)
 
+    def _has_submitted_search(self) -> bool:
+        if self._source_active:
+            return bool(self.source_view.searched_query)
+        return bool(self._searched_query) and self.results_ready
+
     def eventFilter(self, watched, event) -> bool:  # noqa: N802
         if event.type() == QEvent.Type.Wheel and self._handle_search_wheel(watched, event):
             return True
         if (event.type() == QEvent.Type.KeyPress and watched is self._search_input
                 and event.modifiers() == Qt.KeyboardModifier.NoModifier
-                and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down)):
-            query = self.source_view.searched_query if self._source_active else self._searched_query
-            if query:
-                if event.key() == Qt.Key.Key_Up:
-                    self.find_previous()
-                else:
-                    self.find_next()
-                return True
+                and event.key() in (Qt.Key.Key_Up, Qt.Key.Key_Down) and self._has_submitted_search()):
+            if event.key() == Qt.Key.Key_Up:
+                self.find_previous()
+            else:
+                self.find_next()
+            return True
         return super().eventFilter(watched, event)
 
     def _handle_search_wheel(self, watched, event) -> bool:
-        if self._source_active or event.modifiers() != Qt.KeyboardModifier.ShiftModifier:
+        if event.modifiers() != Qt.KeyboardModifier.ShiftModifier:
             self._search_wheel_remainder = 0.0
             return False
-        delta = event.angleDelta()
-        units_per_step = 120
-        if delta.isNull():
-            delta = event.pixelDelta()
-            units_per_step = max(1, self._editor.fontMetrics().height())
-        if abs(delta.y()) <= abs(delta.x()):
-            self._search_wheel_remainder = 0.0
-            return False
-        if not self._searched_query or not self.results_ready:
+        if not self._has_submitted_search():
             # The arrow spin box would otherwise submit the text on a wheel step.
             if watched is self._search_navigation:
                 event.ignore()
                 return True
             return False
 
-        self._editor._cancel_wheel()
+        editor = self.source_view.editor if self._source_active else self._editor
+        delta = event.angleDelta()
+        units_per_step = 120
+        if delta.isNull():
+            delta = event.pixelDelta()
+            units_per_step = max(1, editor.fontMetrics().height())
+        if abs(delta.y()) <= abs(delta.x()):
+            self._search_wheel_remainder = 0.0
+            return False
+        editor._cancel_wheel()
         if event.phase() == Qt.ScrollPhase.ScrollBegin or self._search_wheel_remainder * delta.y() < 0:
             self._search_wheel_remainder = 0.0
         self._search_wheel_remainder += delta.y() / units_per_step

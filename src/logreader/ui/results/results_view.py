@@ -172,8 +172,7 @@ class ResultsView(ResultsControls):
         editor.setFont(font)
         self.surface = ScrollSurface(editor, self)
         self.global_scroll = self.surface.global_scroll
-        for widget in (editor, editor.viewport(), editor.gutter, self.global_scroll):
-            widget.installEventFilter(self)
+        self._install_search_wheel_filter(self.surface)
         self._view_stack.insertWidget(0, self.surface)
         self._results_stale = False
         self._results_hidden = False
@@ -577,6 +576,7 @@ class ResultsView(ResultsControls):
         if self._syncing_search_input:
             return
         if self.source_active:
+            self._search_wheel_remainder = 0.0
             self.source_view.set_query(query)
             return
         self._results_query = query
@@ -601,7 +601,8 @@ class ResultsView(ResultsControls):
         self._schedule_decorations(force=True)
 
     def cancel_search(self):
-        self._search_wheel_remainder = 0.0
+        if not self.source_active:
+            self._search_wheel_remainder = 0.0
         self._search_generation += 1
         self._search_timer.stop()
         if self._search_work is not None:

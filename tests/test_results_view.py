@@ -704,6 +704,46 @@ class ResultsViewTests(unittest.TestCase):
                 wait_for_navigation(view)
                 self.assertEqual(view._current_search_match, len(view._search_matches) - 1)
 
+    def test_source_search_wheel_matches_arrow_keys_across_unloaded_ranges(self):
+        view = self.view
+        lines = tuple("row needle" if i in (400, 800, 1200) else "row" for i in range(1600))
+        view.set_source(lines, len(lines))
+        view.set_source_active(True)
+        wait_source(view)
+        editor = view.source_view.editor
+        field = view._search_input
+        field.setFocus()
+        field.setText("needle")
+        QTest.keyClick(field, Qt.Key.Key_Return)
+        wait_source(view)
+
+        def destination():
+            return editor.caret, view._source_search_count.text()
+
+        self.assertFalse(editor.ranges.contains(400))
+        self.wheel_over(editor.viewport(), -60)
+        self.assertEqual(editor.top_point(), TextPoint(0))
+        self.assertEqual(view._source_search_count.text(), "0 / 3")
+        self.assert_search_scroll_settles_once(lambda: self.wheel_over(editor.viewport(), -60))
+        first = destination()
+        self.assertEqual(first, (TextPoint(400, 4), "1 / 3"))
+
+        editor.setFocus()
+        self.assertFalse(editor.ranges.contains(1200))
+        self.assert_search_scroll_settles_once(lambda: self.wheel_over(field, 120))
+        last = destination()
+        self.assertEqual(last, (TextPoint(1200, 4), "3 / 3"))
+
+        field.setFocus()
+        for key, expected in ((Qt.Key.Key_Down, first), (Qt.Key.Key_Up, last)):
+            QTest.keyClick(field, key)
+            wait_source(view)
+            self.assertEqual(destination(), expected)
+
+        field.setText("row")
+        self.wheel_over(view._search_navigation, -120)
+        self.assertIsNone(view.source_view.searched_query)
+
     def test_shift_wheel_requires_an_active_results_search_and_ctrl_wheel_zooms(self):
         view = self.view
         editor = self.render(("ERROR: hit",) * 80)
