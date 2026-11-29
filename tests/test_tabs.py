@@ -13,12 +13,13 @@ try:
     from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
     from PySide6.QtGui import QKeySequence, QTextCursor, QWheelEvent
     from PySide6.QtTest import QSignalSpy, QTest
-    from PySide6.QtWidgets import QCheckBox, QLineEdit, QPushButton, QSpinBox, QTabBar
+    from PySide6.QtWidgets import QCheckBox, QLineEdit, QMenu, QPushButton, QSpinBox, QTabBar
 
     from logreader.config import APP_VERSION, LogreaderConfig
     from logreader.document_session import AnalysisPhase
     from logreader.file_loader import load_log
     from logreader.ui.qt_app import LogreaderWindow
+    from logreader.ui.shortcut_reference import ShortcutReference
 except ModuleNotFoundError:
     PYSIDE_AVAILABLE = False
 else:
@@ -272,6 +273,47 @@ class TabTests(unittest.TestCase):
         self.window.close_tab(0)
         reset.trigger()
         self.assertEqual(second.results_view.editor.font().pointSizeF(), second_size)
+
+    def test_help_menu_reuses_the_reference_while_the_log_stays_usable(self):
+        window = self.window
+        window.show()
+        window.activateWindow()
+        menu = window.title_menus.findChild(QMenu, "helpMenu")
+        action, = menu.actions()
+        self.assertEqual(action.text(), "Keyboard and mouse shortcuts")
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_H, Qt.KeyboardModifier.AltModifier)
+        self.assertTrue(menu.isVisible())
+        QTest.keyClick(menu, Qt.Key.Key_Down)
+        QTest.keyClick(menu, Qt.Key.Key_Return)
+        dialog = window.findChild(ShortcutReference)
+        self.assertTrue(dialog.isVisible())
+        self.assertFalse(menu.isVisible())
+        self.assertIsNone(self.app.activeModalWidget())
+
+        view = self.open_log("reference.log").results_view
+        window.activateWindow()
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyClicks(view._search_input, "example")
+        self.assertTrue(view._search_input.hasFocus())
+        self.assertEqual(view._search_input.text(), "example")
+        self.assertTrue(dialog.isVisible())
+
+        dialog.move(60, 80)
+        position = dialog.pos()
+        QTest.mouseClick(window.title_menus, Qt.MouseButton.LeftButton,
+                         pos=window.title_menus.actionGeometry(menu.menuAction()).center())
+        point = QPoint(menu.width() - 2, menu.actionGeometry(action).center().y())
+        QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=point)
+        wait_until(dialog.isActiveWindow)
+        self.assertEqual(window.findChildren(ShortcutReference), [dialog])
+        self.assertEqual(dialog.pos(), position)
+        QTest.keyClick(dialog.windowHandle(), Qt.Key.Key_Escape)
+        self.assertFalse(dialog.isVisible())
+        self.assertTrue(window.isVisible())
+        action.trigger()
+        self.assertTrue(dialog.isVisible())
+        window.close()
+        self.assertFalse(dialog.isVisible())
 
     def test_view_toggles_keep_menu_open_and_update_labels(self):
         view = self.open_log("view.log").results_view

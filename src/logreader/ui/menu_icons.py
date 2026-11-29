@@ -19,6 +19,12 @@ FOLDER_PATH = QPainterPath()
 stroke(FOLDER_PATH, (1.5, 11.5), (1.5, 2.5), (5, 2.5), (6.5, 4), (12, 4), (12, 6))
 stroke(FOLDER_PATH, (1.5, 11.5), (3.5, 6), (13, 6), (11, 11.5), (1.5, 11.5))
 
+KEYBOARD_PATH = QPainterPath()
+KEYBOARD_PATH.addRoundedRect(0.5, 2.5, 13, 9, 1.5, 1.5)
+for x in (3, 5.5, 8, 10.5):
+    stroke(KEYBOARD_PATH, (x, 5.5), (x + 0.3, 5.5))
+stroke(KEYBOARD_PATH, (4.5, 8.5), (9.5, 8.5))
+
 
 def menu_icon(path: QPainterPath, *, width: int = 16) -> QIcon:
     icon = QIcon()
