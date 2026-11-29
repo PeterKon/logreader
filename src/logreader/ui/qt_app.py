@@ -49,6 +49,7 @@ from PySide6.QtWidgets import (
 from ..config import APP_VERSION, LogreaderConfig
 from ..recent_files import record_recent_file
 from ..session_snapshot import SavedSession, SessionTab
+from .about import ABOUT_TITLE, AboutDialog
 from .app_icon import application_icon, application_logo, set_windows_app_id
 from .document_page import DocumentPage
 from .file_labels import file_label
@@ -644,24 +645,26 @@ class LogreaderWindow(TitleBarWindow):
             lambda: tuple(self._pages.widget(index) for index in range(self._pages.count())),
         )
         self._shortcut_reference: ShortcutReference | None = None
+        self._about_dialog: AboutDialog | None = None
         help_menu = self.title_menus.findChild(QMenu, "helpMenu")
         help_menu.clear()
         help_menu.setStyleSheet("QMenu::icon { left: 6px; }")
         help_menu.addAction(menu_icon(KEYBOARD_PATH), SHORTCUTS_TITLE).triggered.connect(
             self._show_shortcut_reference
         )
+        help_menu.addAction(self.windowIcon(), ABOUT_TITLE).triggered.connect(self._show_about)
 
     @Slot()
     def _show_shortcut_reference(self) -> None:
         if self._shortcut_reference is None:
             self._shortcut_reference = ShortcutReference(self)
-        dialog = self._shortcut_reference
-        if dialog.isMinimized():
-            dialog.showNormal()
-        else:
-            dialog.show()
-        dialog.raise_()
-        dialog.activateWindow()
+        self._shortcut_reference.show_and_activate()
+
+    @Slot()
+    def _show_about(self) -> None:
+        if self._about_dialog is None:
+            self._about_dialog = AboutDialog(self)
+        self._about_dialog.show_and_activate()
 
     def _build_view_menu(self) -> None:
         self._view_icons = view_menu_icons()
@@ -1006,6 +1009,8 @@ class LogreaderWindow(TitleBarWindow):
     def closeEvent(self, event) -> None:  # noqa: N802
         if self._shortcut_reference is not None:
             self._shortcut_reference.close()
+        if self._about_dialog is not None:
+            self._about_dialog.close()
         self._shutdown_documents()
         super().closeEvent(event)
 

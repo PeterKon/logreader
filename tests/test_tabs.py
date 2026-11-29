@@ -13,11 +13,14 @@ try:
     from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
     from PySide6.QtGui import QKeySequence, QTextCursor, QWheelEvent
     from PySide6.QtTest import QSignalSpy, QTest
-    from PySide6.QtWidgets import QCheckBox, QLineEdit, QMenu, QPushButton, QSpinBox, QTabBar
+    from PySide6.QtWidgets import (
+        QCheckBox, QLineEdit, QMenu, QPlainTextEdit, QPushButton, QSpinBox, QTabBar, QTabWidget,
+    )
 
     from logreader.config import APP_VERSION, LogreaderConfig
     from logreader.document_session import AnalysisPhase
     from logreader.file_loader import load_log
+    from logreader.ui.about import AboutDialog
     from logreader.ui.qt_app import LogreaderWindow
     from logreader.ui.shortcut_reference import ShortcutReference
 except ModuleNotFoundError:
@@ -279,11 +282,10 @@ class TabTests(unittest.TestCase):
         window.show()
         window.activateWindow()
         menu = window.title_menus.findChild(QMenu, "helpMenu")
-        action, = menu.actions()
+        action = menu.actions()[0]
         self.assertEqual(action.text(), "Keyboard and mouse shortcuts")
         QTest.keyClick(window.windowHandle(), Qt.Key.Key_H, Qt.KeyboardModifier.AltModifier)
         self.assertTrue(menu.isVisible())
-        QTest.keyClick(menu, Qt.Key.Key_Down)
         QTest.keyClick(menu, Qt.Key.Key_Return)
         dialog = window.findChild(ShortcutReference)
         self.assertTrue(dialog.isVisible())
@@ -312,6 +314,36 @@ class TabTests(unittest.TestCase):
         self.assertTrue(window.isVisible())
         action.trigger()
         self.assertTrue(dialog.isVisible())
+        window.close()
+        self.assertFalse(dialog.isVisible())
+
+    def test_about_menu_opens_release_documents_in_one_nonmodal_window(self):
+        window = self.window
+        window.show()
+        menu = window.title_menus.findChild(QMenu, "helpMenu")
+        action = next(action for action in menu.actions() if action.text() == "About Logreader")
+        action.trigger()
+        dialog = window.findChild(AboutDialog)
+        self.assertTrue(dialog.isVisible())
+        self.assertFalse(dialog.isModal())
+        tabs = dialog.findChild(QTabWidget)
+        self.assertEqual([tabs.tabText(i) for i in range(tabs.count())],
+                         ["About", "License", "Third-party notices"])
+        root = Path(__file__).resolve().parents[1]
+        documents = (root / "LICENSE", root / "packaging/windows-x64/THIRD-PARTY-NOTICES.txt")
+        for index, path in enumerate(documents, 1):
+            tabs.setCurrentIndex(index)
+            reader = tabs.currentWidget().findChild(QPlainTextEdit)
+            self.assertEqual(reader.toPlainText(), path.read_text(encoding="utf-8"))
+        self.open_log("about.log")
+        window.activateWindow()
+        action.trigger()
+        wait_until(dialog.isActiveWindow)
+        self.assertEqual(window.findChildren(AboutDialog), [dialog])
+        self.assertEqual(tabs.currentIndex(), 2)
+        dialog.close()
+        action.trigger()
+        self.assertEqual(tabs.currentIndex(), 0)
         window.close()
         self.assertFalse(dialog.isVisible())
 

@@ -167,6 +167,14 @@ class CompactDialog(QDialog):
         self.grip = QSizeGrip(self) if resizable else None
         self.caption.installEventFilter(self)
 
+    def show_and_activate(self) -> None:
+        if self.isMinimized():
+            self.showNormal()
+        else:
+            self.show()
+        self.raise_()
+        self.activateWindow()
+
     def set_buttons(self, buttons, *, default, destructive=None):
         self.buttons.setStandardButtons(buttons)
         for button in self.buttons.buttons():

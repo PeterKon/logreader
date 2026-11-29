@@ -5,10 +5,13 @@ import sys
 
 root = Path(SPECPATH)
 icon = root / "src" / "logreader" / "assets" / "logreader.ico"
+notices = root / "packaging" / "windows-x64"
 datas = [
     (str(icon), "logreader/assets"),
     (str(icon.with_suffix(".png")), "logreader/assets"),
     (str(root / "LICENSE"), "licenses/Logreader"),
+    (str(notices / "THIRD-PARTY-*.txt"), "."),
+    (str(notices / "licenses"), "licenses"),
 ]
 
 if sys.platform == "win32":

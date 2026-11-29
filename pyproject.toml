@@ -9,7 +9,11 @@ description = "Desktop application for finding errors and context in log files"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "GPL-3.0-only"
-license-files = ["LICENSE"]
+license-files = [
+    "LICENSE",
+    "packaging/windows-x64/THIRD-PARTY-*.txt",
+    "packaging/windows-x64/licenses/*.txt",
+]
 dependencies = [
     "PySide6>=6.7,<7",
 ]
