@@ -1997,9 +1997,11 @@ class LogreaderQtTests(unittest.TestCase):
                                          COLORS["muted"])
                     if timings:
                         self.assertIn("Analysis:", self.window._document.results_view.loading_status)
-                    summary = editor.document().find("Matches (").block().userData()
-                    self.assertIsInstance(summary, SummaryBlock)
-                    self.assertTrue(summary.first)
+                    first_summary = editor.document().firstBlock()
+                    while first_summary.isValid() and not isinstance(first_summary.userData(), SummaryBlock):
+                        first_summary = first_summary.next()
+                    self.assertTrue(first_summary.isValid(), "Expected a summary in the results")
+                    self.assertTrue(first_summary.text().startswith("Matches ("), first_summary.text())
                     first = editor.document().findBlockByNumber(view._source_map.block(0))
                     self.assertEqual(first.text(), view.model.line(0).text)
                     self.assertIsNone(first.userData())
