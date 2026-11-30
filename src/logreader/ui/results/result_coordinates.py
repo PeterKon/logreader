@@ -41,6 +41,7 @@ class WindowedResultsEditor(LineNumberEditor):
         self._wheel_remainder = 0.0
         self._pending_wheel = deque()
         self._wheel_last_input = 0.0
+        self._wheel_batch_lines = 12
         self._applying_wheel = False
         self._max_horizontal = 0
         self._row_revision = 0
@@ -170,8 +171,10 @@ class WindowedResultsEditor(LineNumberEditor):
 
 
     def wheelEvent(self, event):  # noqa: N802
-        if event.angleDelta().x() or event.modifiers() & (
-                Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.ControlModifier):
+        angle = event.angleDelta()
+        pixels = event.pixelDelta()
+        axis = pixels if angle.isNull() else angle
+        if abs(axis.x()) > abs(axis.y()) or event.modifiers() & Qt.KeyboardModifier.ControlModifier:
             self._cancel_wheel()
             super().wheelEvent(event)
             return
@@ -183,17 +186,24 @@ class WindowedResultsEditor(LineNumberEditor):
         if now - self._wheel_last_input >= self._wheel_idle_timeout:
             self._cancel_wheel()
         self._wheel_last_input = now
-        if event.pixelDelta().y():
-            self._wheel_remainder -= event.pixelDelta().y() / self.fontMetrics().height()
+        self._wheel_batch_lines = 12
+        if pixels.y():
+            self._wheel_remainder -= pixels.y() / self.fontMetrics().height()
+        elif event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            # Qt scrolls by a page for Shift+wheel. Use visual lines so a
+            # page crossing a gap requests the missing text before moving.
+            page = self.verticalScrollBar().pageStep()
+            self._wheel_batch_lines = max(self._wheel_batch_lines, page)
+            self._wheel_remainder -= max(-1, min(1, angle.y() / 120)) * page
         else:
-            self._wheel_remainder -= event.angleDelta().y() / 120 * QApplication.wheelScrollLines()
+            self._wheel_remainder -= angle.y() / 120 * QApplication.wheelScrollLines()
         steps = int(round(self._wheel_remainder, 9))
         self._wheel_remainder -= steps
         if steps and self.model.row_count:
             pending = self._pending_wheel[0] if self._pending_wheel else 0
             if pending * steps < 0:
                 pending = 0
-            limit = 2 * max(1, min(12, self._screen_rows()))
+            limit = 2 * max(1, min(self._wheel_batch_lines, self._screen_rows()))
             pending = max(-limit, min(limit, pending + steps))
             if self.lineWrapMode() == self.LineWrapMode.NoWrap:
                 current = self.top_point().row
@@ -226,7 +236,6 @@ class WindowedResultsEditor(LineNumberEditor):
                 self.horizontalScrollBar().setValue(horizontal)
 
     def keyPressEvent(self, event):  # noqa: N802
-        self._cancel_wheel()
         if not self.model.row_count:
             event.accept()
             return

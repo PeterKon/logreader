@@ -2,7 +2,8 @@ import unittest
 
 from source_test_case import SourceViewCase
 from qt_helpers import wait_source
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionSlider, QPushButton
 from logreader.ui.results.result_coordinates import TextPoint
@@ -152,6 +153,61 @@ class SourceInteractionTests(SourceViewCase):
             self.assertEqual(editor.top_point().row, 800 + direction * QApplication.wheelScrollLines())
             self.assertTrue(editor.viewport_evidence()["useful"])
             self.assertFalse(editor.ranges.contains(1000))
+
+    def test_shift_wheel_and_space_page_across_unloaded_source_without_moving_selection(self):
+        editor = self.open_source(f"row {i}" for i in range(1600))
+        editor.select(TextPoint(2, 1), TextPoint(4, 2))
+        for row, gesture, direction in ((300, "shift wheel", 1), (600, "space", 1),
+                                        (900, "shift space", -1)):
+            with self.subTest(gesture=gesture):
+                editor.navigate_to(TextPoint(row))
+                self.settle_source()
+                count = editor.ranges.loaded_count
+                if gesture == "shift wheel":
+                    self.wheel(editor, angle=-120, modifiers=Qt.KeyboardModifier.ShiftModifier)
+                    self.finish_wheel(editor)
+                else:
+                    modifier = Qt.KeyboardModifier.ShiftModifier if direction < 0 else Qt.KeyboardModifier.NoModifier
+                    QTest.keyClick(editor, Qt.Key.Key_Space, modifier)
+                self.settle_source()
+                self.assertGreater((editor.top_point().row - row) * direction, 0)
+                self.assertGreater(editor.ranges.loaded_count, count)
+                self.assertTrue(editor.viewport_evidence()["useful"])
+                self.assertEqual((editor.anchor, editor.caret), (TextPoint(2, 1), TextPoint(4, 2)))
+
+    def test_repeated_letter_does_not_interrupt_wheel_scrolling(self):
+        editor = self.open_source(f"row {i}" for i in range(1600))
+        self.at(TextPoint(800))
+        self.wheel(editor, angle=-120)
+        repeat = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_X, Qt.KeyboardModifier.NoModifier, "x", True)
+        self.app.sendEvent(editor, repeat)
+        self.finish_wheel(editor)
+        self.settle_source()
+        self.assertEqual(editor.top_point().row, 800 + QApplication.wheelScrollLines())
+        self.assertTrue(editor.viewport_evidence()["useful"])
+
+    def test_scrolling_before_the_first_source_screen_is_loaded(self):
+        lines = tuple(f"row {i}" for i in range(1600))
+        for gesture in ("space", "shift wheel up"):
+            with self.subTest(gesture=gesture):
+                self.view.set_source_active(False)
+                self.stage(lines)
+                self.view.set_source_active(True)
+                editor = self.source.editor
+                self.assertEqual(editor.ranges.loaded_count, 0)
+                if gesture == "space":
+                    QTest.keyClick(editor, Qt.Key.Key_Space)
+                else:
+                    self.source.loader.max_rows = 1
+                    self.source.loader._tick()
+                    self.assertFalse(editor.viewport_evidence()["useful"])
+                    self.wheel(editor, angle=120, modifiers=Qt.KeyboardModifier.ShiftModifier)
+                self.settle_source()
+                self.assertTrue(editor.viewport_evidence()["useful"])
+                if gesture == "space":
+                    self.assertGreater(editor.top_point().row, 0)
+                else:
+                    self.assertEqual(editor.top_point(), TextPoint(0))
 
     def test_keys_cross_wrapped_boundaries_and_preserve_shift_anchor(self):
         for key, delta in ((Qt.Key.Key_Down, 1), (Qt.Key.Key_Up, -1),

@@ -174,8 +174,11 @@ class ProgressiveResultsEditor(StyledWindowEditor):
             self.navigation.cancel()
 
     def wheelEvent(self, event):  # noqa: N802
-        if not event.angleDelta().isNull() or not event.pixelDelta().isNull():
-            self._reading_input()
+        # A partial wheel step or a step against the top may never move the
+        # viewport. Let an incomplete screen finish until a real move takes over.
+        if self._screen_covered or self.navigation.pending is None:
+            if not event.angleDelta().isNull() or not event.pixelDelta().isNull():
+                self._reading_input()
         super().wheelEvent(event)
 
     def mousePressEvent(self, event):  # noqa: N802
@@ -185,6 +188,7 @@ class ProgressiveResultsEditor(StyledWindowEditor):
     def keyPressEvent(self, event):  # noqa: N802
         key = event.key()
         if key == Qt.Key.Key_Escape:
+            self._cancel_wheel()
             self.navigation.cancel()
             event.accept()
             return
@@ -197,6 +201,7 @@ class ProgressiveResultsEditor(StyledWindowEditor):
             return
         if key in (Qt.Key.Key_Left, Qt.Key.Key_Right, Qt.Key.Key_Up, Qt.Key.Key_Down,
                    Qt.Key.Key_Home, Qt.Key.Key_End, Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
+            self._cancel_wheel()
             self._reading_input()
         super().keyPressEvent(event)
 
@@ -285,13 +290,15 @@ class ProgressiveResultsEditor(StyledWindowEditor):
         if perf_counter() - self._wheel_last_input >= self._wheel_idle_timeout:
             self._cancel_wheel()
             return
-        steps = max(-12, min(12, self._pending_wheel[0]))
+        steps = max(-self._wheel_batch_lines, min(self._wheel_batch_lines, self._pending_wheel[0]))
         self._pending_wheel[0] -= steps
         if not self._pending_wheel[0]:
             self._pending_wheel.popleft()
         self._applying_wheel = True
         try:
             self.scroll_visual_lines(steps)
+            if not self._pending_wheel:
+                return
             point = self.top_point()
             at_end = False
             if point.row == self.window_end - 1:
@@ -951,8 +958,8 @@ class SparseResultsEditor(ProgressiveResultsEditor):
         self.navigation.request_reading(origin, delta, move_caret=move_caret, anchor=anchor)
 
     def scroll_visual_lines(self, delta):
-        self._reading_input()
-        if delta and self.ranges.loaded_count:
+        if delta and self.ranges.total:
+            self._reading_input()
             self._read_move(self.top_point(), delta)
 
     def select(self, anchor, caret):
@@ -965,6 +972,12 @@ class SparseResultsEditor(ProgressiveResultsEditor):
     def keyPressEvent(self, event):  # noqa: N802
         key = event.key()
         if not self.ranges.total:
+            event.accept()
+            return
+        if key == Qt.Key.Key_Space:
+            self._cancel_wheel()
+            page = max(1, self._screen_rows() - 1)
+            self.scroll_visual_lines(-page if event.modifiers() & Qt.KeyboardModifier.ShiftModifier else page)
             event.accept()
             return
         if key in (Qt.Key.Key_Home, Qt.Key.Key_End) and event.modifiers() == Qt.KeyboardModifier.NoModifier:
