@@ -22,6 +22,7 @@ class RangeRequest(NavigationRequest):
     reading: bool = False
     movement: ReadingMove | None = None
     center: bool = False
+    match_end: int | None = None
 
 
 class SparseNavigation(ProgressiveNavigation):
@@ -38,7 +39,7 @@ class SparseNavigation(ProgressiveNavigation):
                 and request.sequence == self._sequence)
 
     def request(self, point, *, move_caret=False, anchor=None, reveal_column=False,
-                result_set_id=None, reading=False, movement=None, center=False):
+                result_set_id=None, reading=False, movement=None, center=False, match_end=None):
         if self.result_set_id is None or (result_set_id is not None and result_set_id is not self.result_set_id):
             return False
         if not self.editor.presentation.row_count:
@@ -48,7 +49,7 @@ class SparseNavigation(ProgressiveNavigation):
         point = TextPoint(row, max(0, min(self.editor._units(row), point.column)))
         self.editor._cancel_wheel()
         request = RangeRequest(self.result_set_id, self._sequence, point, move_caret,
-                               anchor, reveal_column, perf_counter(), reading, movement, center)
+                               anchor, reveal_column, perf_counter(), reading, movement, center, match_end)
         self.pending = request
         self.loading_text = (not self.editor.ranges.contains(point.row)
                              or (movement is not None and self.editor._movement_gap is not None))

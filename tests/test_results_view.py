@@ -663,6 +663,60 @@ class ResultsViewTests(unittest.TestCase):
                                             editor.fontMetrics().height())
                             self.assertTrue(editor.viewport_evidence()["useful"])
 
+    def test_search_scrolls_only_enough_to_reveal_the_highlight_in_both_viewers(self):
+        query = "found אב"
+        wide_query = "wide match " * 40 + "end"
+        self.render(("ERROR: 😀 " + "prefix " * 60 + query + "גד " + wide_query + " tail" * 80,))
+        for source in (False, True):
+            with self.subTest(source=source):
+                self.view.set_source_active(source)
+                wait_source(self.view)
+                editor = self.view.source_view.editor if source else self.view.editor
+                bar = editor.horizontalScrollBar()
+                width = editor.viewport().width()
+
+                def submit(text):
+                    self.view._search_input.setText(text)
+                    self.view._search_input.returnPressed.emit()
+                    wait_for_search(self.view)
+                    wait_source(self.view)
+                    match = editor.document().find(text)
+                    self.assertFalse(match.isNull())
+                    start = QTextCursor(match)
+                    start.setPosition(match.selectionStart())
+                    return start, match
+
+                def next_match():
+                    self.view.find_next()
+                    wait_for_navigation(self.view)
+                    wait_source(self.view)
+
+                start, end = submit(query)
+                # The first two Hebrew letters are the rightmost two in the run.
+                # Its visual right edge is the caret after all four letters.
+                end.setPosition(end.position() + 2)
+                left = editor.cursorRect(start).x() + bar.value()
+                right = editor.cursorRect(end).x() + bar.value()
+                bar.setValue(left - 2 * width // 3)
+                before = bar.value()
+                next_match()
+                self.assertEqual(bar.value(), before)
+
+                # The start is visible, but the right edge cuts through the match.
+                bar.setValue((left + right) // 2 - width)
+                next_match()
+                self.assertAlmostEqual(editor.cursorRect(end).x(), width, delta=1)
+
+                # The end is visible, but the left edge cuts through the match.
+                bar.setValue((left + right) // 2)
+                next_match()
+                self.assertAlmostEqual(editor.cursorRect(start).x(), 0, delta=1)
+
+                start, end = submit(wide_query)
+                self.assertGreater(editor.cursorRect(end).x() - editor.cursorRect(start).x(), width)
+                next_match()
+                self.assertAlmostEqual(editor.cursorRect(start).x(), 0, delta=1)
+
     def wheel_over(self, widget, angle, modifiers=Qt.KeyboardModifier.ShiftModifier):
         point = widget.mapTo(self.view, widget.rect().center())
         wheel = QWheelEvent(point, self.view.mapToGlobal(point), QPoint(), QPoint(0, angle),

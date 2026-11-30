@@ -692,9 +692,9 @@ class ResultsView(ResultsControls):
             current = (index if destination == "next" else index - 1) % len(matches)
         else:
             current = (self._current_search_match + (1 if destination == "next" else -1)) % len(matches)
-        row, start, _ = matches[current]
+        row, start, end = matches[current]
         self._current_search_match = current
-        editor.go_to_search_result(self.model.location(row), start, result_set_id=editor.result_set_id)
+        editor.go_to_search_result(self.model.location(row), start, end, result_set_id=editor.result_set_id)
         self._search_request = editor.navigation.pending
         self._search_from_viewport = False
         self._update_count()

@@ -1,10 +1,11 @@
 """Native results text with retained loaded ranges and logical selections."""
 from collections import OrderedDict
 from contextlib import contextmanager
-from math import ceil
+from math import ceil, floor
 from time import perf_counter
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPixmap, QTextBlock, QTextBlockFormat, QTextCharFormat, QTextCursor
+from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QPainter, QPixmap, QTextBlock,
+                           QTextBlockFormat, QTextCharFormat, QTextCursor, QTextLayout)
 from .result_coordinates import TextPoint, WindowedResultsEditor
 from .results_editor import SUMMARY_PATTERN_PROPERTY, ExcerptGapBlock, ResultsStructureArea, StructuralBlock, SummaryBlock, size_excerpt_gap
 from .results_style import _results_editor_style_sheet
@@ -151,22 +152,22 @@ class ProgressiveResultsEditor(StyledWindowEditor):
     def navigate_to(self, point, **options):
         return self.navigation.request(point, **options)
 
-    def jump_to(self, point, *, result_set_id=None, center=True):
+    def jump_to(self, point, *, result_set_id=None, center=True, match_end=None):
         return self.navigate_to(point, move_caret=True, reveal_column=True,
-                                result_set_id=result_set_id, center=center)
+                                result_set_id=result_set_id, center=center, match_end=match_end)
 
-    def go_to_location(self, location, *, column=0, result_set_id=None):
+    def go_to_location(self, location, *, column=0, result_set_id=None, match_end=None):
         if result_set_id is not None and result_set_id is not self.result_set_id:
             return False
         row = self.presentation.resolve(location)
         if row is None:
             return False
-        return self.jump_to(TextPoint(row, column), result_set_id=result_set_id)
+        return self.jump_to(TextPoint(row, column), result_set_id=result_set_id, match_end=match_end)
 
-    def go_to_search_result(self, location, column, *, result_set_id):
+    def go_to_search_result(self, location, column, end=None, *, result_set_id):
         if result_set_id is not self.result_set_id:
             return False
-        return self.go_to_location(location, column=column, result_set_id=result_set_id)
+        return self.go_to_location(location, column=column, result_set_id=result_set_id, match_end=end)
 
     def _reading_input(self, *_args):
         if not self._guard and hasattr(self, "navigation"):
@@ -878,10 +879,47 @@ class SparseResultsEditor(ProgressiveResultsEditor):
             self._extend_drag_selection()
         if (self.navigation.valid(request) and request.reveal_column
                 and self.lineWrapMode() == self.LineWrapMode.NoWrap):
-            line = self._block(point.row).layout().lineForTextPosition(point.column)
-            x = line.cursorToX(point.column)
-            x = x[0] if isinstance(x, tuple) else x
-            self.horizontalScrollBar().setValue(max(0, round(x - self.viewport().width() / 3)))
+            self._reveal_columns(point, request.match_end)
+
+    def _reveal_columns(self, point, match_end):
+        bar = self.horizontalScrollBar()
+        width = self.viewport().width()
+        block = self._block(point.row)
+        start = point.column
+        line = block.layout().lineForTextPosition(start)
+        start_x = line.cursorToX(start)[0]
+        if match_end is None:
+            bar.setValue(round(start_x - width / 3))
+            return
+
+        end_x = line.cursorToX(match_end)[0]
+        edges = [start_x, end_x]
+        flags = QTextLayout.GlyphRunRetrievalFlag.RetrieveGlyphIndexes
+        # A highlight in bidirectional text can extend past both caret positions.
+        if start < match_end and not self.presentation.line(point.row).text.isascii():
+            runs = line.glyphRuns(start, match_end - start, flags)
+            if runs:
+                edges.clear()
+                for run in runs:
+                    rect = run.boundingRect()
+                    edges.extend((rect.left(), rect.right()))
+                # Tabs occupy space but have no glyphs.
+                if self.document().characterAt(block.position() + start) == "\t":
+                    edges.append(start_x)
+                if self.document().characterAt(block.position() + match_end - 1) == "\t":
+                    edges.append(end_x)
+        left, right = floor(min(edges)), ceil(max(edges))
+        if right - left > width:
+            first = line.glyphRuns(start, 1, flags)
+            offset = floor(start_x)
+            if first:
+                rect = first[0].boundingRect()
+                offset = ceil(rect.right()) - width if first[0].isRightToLeft() else floor(rect.left())
+            bar.setValue(offset)
+        elif left < bar.value():
+            bar.setValue(left)
+        elif right > bar.value() + width:
+            bar.setValue(right - width)
 
     def _show_caret(self, target):
         top = self.top_point()

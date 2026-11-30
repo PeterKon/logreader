@@ -518,7 +518,7 @@ class SourceView(QWidget):
         self.current_match = index % len(self.matches)
         row, column = self.matches.lines[self.current_match], self.matches.starts[self.current_match]
         self._materialized = True
-        self.editor.jump_to(TextPoint(row, column))
+        self.editor.jump_to(TextPoint(row, column), match_end=self.matches.ends[self.current_match])
         self._search_request = self.editor.navigation.pending
         self._from_viewport = False
         self._status(f"{self.current_match + 1:,} / {len(self.matches):,}")
