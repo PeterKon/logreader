@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
     from qt_helpers import click_summary_count, qt_application, retire_window, wait_source, trigger_pattern_action
     from qt_helpers import wait_for_search, capture_analysis, wait_for_load, wait_until
-    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, Qt
+    from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QSize, Qt
     from PySide6.QtGui import QKeySequence, QTextCursor, QWheelEvent
     from PySide6.QtTest import QSignalSpy, QTest
     from PySide6.QtWidgets import (
@@ -351,6 +351,42 @@ class TabTests(unittest.TestCase):
         self.assertEqual(tabs.currentIndex(), 0)
         window.close()
         self.assertFalse(dialog.isVisible())
+
+    def test_about_tabs_restore_default_size_on_selection_and_reopening(self):
+        self.window.show()
+        menu = self.window.title_menus.findChild(QMenu, "helpMenu")
+        action = next(action for action in menu.actions() if action.text() == "About Logreader")
+        action.trigger()
+        dialog = self.window.findChild(AboutDialog)
+        tabs = dialog.findChild(QTabWidget)
+        bar = tabs.tabBar()
+        about_size = dialog.size()
+        manual_size = about_size + QSize(100, 40)
+        for index in range(tabs.count()):
+            with self.subTest(tab=tabs.tabText(index)):
+                size = QSize(about_size.width(), about_size.height() * (1 if index == 0 else 3))
+                tabs.setCurrentIndex((index + 1) % tabs.count())
+                dialog.resize(manual_size)
+                tabs.setCurrentIndex(index)
+                self.assertEqual(dialog.size(), size)
+
+                dialog.resize(manual_size)
+                QTest.mouseClick(bar, Qt.MouseButton.LeftButton, pos=bar.tabRect(index).center())
+                self.assertEqual(dialog.size(), size)
+
+                dialog.resize(manual_size)
+                action.trigger()
+                self.assertEqual(tabs.currentIndex(), index)
+                self.assertEqual(dialog.size(), size)
+
+                dialog.resize(manual_size)
+                QTest.mouseClick(dialog.close_button, Qt.MouseButton.LeftButton)
+                self.assertFalse(dialog.isVisible())
+                action.trigger()
+                self.app.processEvents()
+                self.assertTrue(dialog.isVisible())
+                self.assertEqual(tabs.currentIndex(), 0)
+                self.assertEqual(dialog.size(), about_size)
 
     def test_view_toggles_keep_menu_open_and_update_labels(self):
         view = self.open_log("view.log").results_view

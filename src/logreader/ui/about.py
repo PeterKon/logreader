@@ -12,6 +12,8 @@ from .theme import THEME_COLORS as C
 
 
 ABOUT_TITLE = "About Logreader"
+ABOUT_WIDTH = 496
+ABOUT_HEIGHT = 260
 NOTICES = "THIRD-PARTY-NOTICES.txt"
 
 
@@ -43,9 +45,8 @@ class AboutDialog(CompactDialog):
         self.buttons.hide()
         self.body_layout.setContentsMargins(1, 6, 1, 6)
         self.setMinimumSize(390, 252)
-        self.resize(496, 260)
 
-        tabs = QTabWidget()
+        tabs = self._tabs = QTabWidget()
         tabs.tabBar().setExpanding(False)
         tabs.tabBar().setDrawBase(False)
         tabs.setStyleSheet(f"""
@@ -65,8 +66,28 @@ class AboutDialog(CompactDialog):
         tabs.addTab(self._document("GNU General Public License version 3", license_path), "License")
         tabs.addTab(self._document("Windows release notices", notices_path,
                                    licenses_folder=notices_path.parent / "licenses"), "Third-party notices")
-        self.finished.connect(lambda: tabs.setCurrentIndex(0))
+
+        tabs.currentChanged.connect(self._resize_for_tab)
+        tabs.tabBarClicked.connect(self._resize_for_tab)
+        self._resize_for_tab(0)
         tabs.tabBar().setFocus()
+
+    def show_and_activate(self) -> None:
+        if not self.isVisible():
+            self._tabs.setCurrentIndex(0)
+        super().show_and_activate()
+        self._resize_for_tab(self._tabs.currentIndex())
+
+    def _resize_for_tab(self, index: int) -> None:
+        if index < 0:
+            return
+        height = ABOUT_HEIGHT if index == 0 else 3 * ABOUT_HEIGHT
+        if self.isVisible() and height > self.height():
+            bounds = self.screen().availableGeometry()
+            lowest_y = bounds.y() + bounds.height() - height
+            if self.y() > lowest_y:
+                self.move(self.x(), max(bounds.y(), lowest_y))
+        self.resize(ABOUT_WIDTH, height)
 
     @staticmethod
     def _overview() -> QWidget:
