@@ -149,7 +149,7 @@ class ProfileMenuTests(unittest.TestCase):
             restore.trigger()
             self.assertFalse(path.exists())
 
-    def test_default_appearance_uses_visible_zoom_and_wrapping_for_new_tabs(self):
+    def test_default_appearance_uses_tab_zoom_and_wrapping_for_new_tabs(self):
         button = QDialogButtonBox.StandardButton
         overwrite, restore = self.default_actions("Default appearance")
         self.assertFalse(overwrite.isEnabled())
@@ -167,7 +167,7 @@ class ProfileMenuTests(unittest.TestCase):
         self.answer(overwrite, button.Yes)
         self.assertTrue(restore.isEnabled())
         self.assertFalse(default_profile_path().exists())
-        self.assertEqual(view.editor.font().pointSizeF(), factory_size)
+        self.assertEqual(view.editor.font().pointSizeF(), saved_size)
 
         reopened = LogreaderWindow()
         self.addCleanup(retire_window, reopened)
@@ -181,9 +181,11 @@ class ProfileMenuTests(unittest.TestCase):
         self.assertEqual(reading.source_view.editor.font().pointSizeF(), saved_size)
         self.analyze(new)
         reading.zoom(-1)
-        self.assertEqual(reading.source_view.editor.font().pointSizeF(), saved_size)
+        self.assertLess(reading.editor.font().pointSizeF(), saved_size)
+        self.assertEqual(reading.source_view.editor.font().pointSizeF(), reading.editor.font().pointSizeF())
         reading.reset_zoom()
         self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
+        self.assertEqual(reading.source_view.editor.font().pointSizeF(), saved_size)
         self.assertTrue(reading.editor.requested_wrapping)
 
         self.window.close_tab(0)

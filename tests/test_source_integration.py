@@ -193,7 +193,7 @@ class SourceIntegrationTests(SourceViewCase):
 
     def reading_state(self, editor):
         return (editor.top_point(), editor.anchor, editor.caret, editor.selected_text(),
-                editor.horizontalScrollBar().value(), editor.lineWrapMode(), editor.font().toString())
+                editor.horizontalScrollBar().value(), editor.lineWrapMode())
 
     def test_shared_wrapping_defers_hidden_layout_and_applies_only_the_latest_choice(self):
         self.stage(tuple("ERROR: " + "long payload " * 40 for _ in range(400)))
@@ -242,7 +242,7 @@ class SourceIntegrationTests(SourceViewCase):
         self.assertEqual(self.view.editor.lineWrapMode(), self.view.editor.LineWrapMode.WidgetWidth)
         self.assertTrue(self.view._line_wrap_check.isChecked())
 
-    def test_views_keep_independent_search_selection_scroll_and_zoom_with_shared_wrapping(self):
+    def test_views_keep_independent_search_selection_and_scroll_with_shared_zoom_and_wrapping(self):
         self.stage(tuple(f"ERROR: result {i} needle sourceflag " + "payload " * 40 for i in range(500)))
         self.render(LogreaderConfig(context=0, combined_view=True, enabled_patterns=("error_colon",)))
         result = self.view.editor
@@ -270,6 +270,7 @@ class SourceIntegrationTests(SourceViewCase):
         self.view.set_line_wrapping(True)
         self.view.zoom(-1)
         source = self.source.editor
+        self.assertEqual(result.font().pointSizeF(), source.font().pointSizeF())
         source.navigate_to(TextPoint(350))
         self.settle_source()
         source.select(TextPoint(10, 3), TextPoint(420, 25))

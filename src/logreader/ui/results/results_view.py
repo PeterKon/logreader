@@ -96,8 +96,7 @@ class ResultsView(ResultsControls):
         self._performance_text = ""
         super().__init__(parent, **options)
         self.source_view.retired.connect(self.retired.emit)
-        self._default_results_font = self._editor.font()
-        self._default_source_font = self.source_view.editor.font()
+        self._default_zoom_points = self._editor.font().pointSizeF()
         self._search_matches = LogicalMatches()
         self._pending_matches = LogicalMatches()
         self._visible_timer = QTimer(self)
@@ -173,7 +172,7 @@ class ResultsView(ResultsControls):
         editor.setFont(font)
         self.surface = ScrollSurface(editor, self)
         self.global_scroll = self.surface.global_scroll
-        self._install_search_wheel_filter(self.surface)
+        self._install_view_event_filters(self.surface)
         self._view_stack.insertWidget(0, self.surface)
         self._results_stale = False
         self._results_hidden = False
@@ -452,14 +451,11 @@ class ResultsView(ResultsControls):
         return self.logical
 
     def capture_appearance(self) -> AppearanceSettings:
-        editor = self.source_view.editor if self.source_active else self._editor
-        return AppearanceSettings(editor.font().pointSizeF(), self._line_wrapping)
+        return AppearanceSettings(self._editor.font().pointSizeF(), self._line_wrapping)
 
     def set_default_appearance(self, settings: AppearanceSettings) -> None:
-        for editor, font in ((self._editor, self._default_results_font),
-                             (self.source_view.editor, self._default_source_font)):
-            font.setPointSizeF(settings.font_size_points)
-            editor.setFont(font)
+        self._default_zoom_points = settings.font_size_points
+        self.reset_zoom()
         self.set_line_wrapping(settings.line_wrapping)
 
     def zoom(self, steps: int) -> None:
@@ -474,7 +470,7 @@ class ResultsView(ResultsControls):
             return
         self.source_view.clear_target()
         editor = self.source_view.editor if self.source_active else self._editor
-        editor.setFont(self._default_source_font if self.source_active else self._default_results_font)
+        self._set_editor_zoom(editor, self._default_zoom_points)
 
     def set_line_wrapping(self, enabled):
         self.source_view.clear_target()

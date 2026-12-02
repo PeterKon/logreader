@@ -287,7 +287,7 @@ class ResultsControls(QWidget):
         self._connect_source_editor(self.source_view.editor)
 
     def _connect_source_editor(self, source_editor):
-        self._install_search_wheel_filter(self.source_view.surface)
+        self._install_view_event_filters(self.source_view.surface)
         source_editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         source_editor.customContextMenuRequested.connect(self._source_context_menu)
         source_editor.gutter.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -297,7 +297,7 @@ class ResultsControls(QWidget):
             )
         )
 
-    def _install_search_wheel_filter(self, surface):
+    def _install_view_event_filters(self, surface):
         editor = surface.editor
         for widget in (editor, editor.viewport(), editor.gutter, surface.global_scroll):
             widget.installEventFilter(self)
@@ -442,6 +442,12 @@ class ResultsControls(QWidget):
         return bool(self._searched_query) and self.results_ready
 
     def eventFilter(self, watched, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.FontChange and isinstance(watched, QPlainTextEdit):
+            source = self.source_view.editor
+            active, other = (source, self._editor) if self.source_active else (self._editor, source)
+            if watched is active:
+                # Qt applies Ctrl+wheel and menu zoom to the active editor's font.
+                self._set_editor_zoom(other, active.font().pointSizeF())
         if event.type() == QEvent.Type.Wheel and self._handle_search_wheel(watched, event):
             return True
         if (event.type() == QEvent.Type.KeyPress and watched is self._search_input
@@ -453,6 +459,13 @@ class ResultsControls(QWidget):
                 self.find_next()
             return True
         return super().eventFilter(watched, event)
+
+    @staticmethod
+    def _set_editor_zoom(editor, points: float) -> None:
+        font = editor.font()
+        if points > 0 and font.pointSizeF() != points:
+            font.setPointSizeF(points)
+            editor.setFont(font)
 
     def _handle_search_wheel(self, watched, event) -> bool:
         if event.modifiers() != Qt.KeyboardModifier.ShiftModifier:

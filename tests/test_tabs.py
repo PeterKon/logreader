@@ -242,7 +242,7 @@ class TabTests(unittest.TestCase):
         self.assertFalse(second.results_view.source_active)
         self.assertEqual(self.window.statusBar().currentMessage(), second.status_message)
 
-    def test_zoom_menu_targets_only_the_active_editor_and_tab(self):
+    def test_zoom_menu_updates_both_editors_in_only_the_active_tab(self):
         zoom_in, zoom_out, separator, reset = self.window._zoom_menu.actions()
         self.assertEqual([action.text() for action in (zoom_in, zoom_out, reset)],
                          ["Zoom in\tCtrl + Wheel ↑", "Zoom out\tCtrl + Wheel ↓", "Reset zoom"])
@@ -256,23 +256,26 @@ class TabTests(unittest.TestCase):
         results_size, source_size = results.font().pointSizeF(), source.font().pointSizeF()
         zoom_in.trigger()
         self.assertGreater(results.font().pointSizeF(), results_size)
-        self.assertEqual(source.font().pointSizeF(), source_size)
+        self.assertEqual(source.font().pointSizeF(), results.font().pointSizeF())
         zoom_out.trigger()
         self.assertEqual(results.font().pointSizeF(), results_size)
+        self.assertEqual(source.font().pointSizeF(), source_size)
         first.results_view.set_source_active(True)
         wait_source(self.window._document.results_view)
         zoom_in.trigger()
         self.assertGreater(source.font().pointSizeF(), source_size)
-        self.assertEqual(results.font().pointSizeF(), results_size)
+        self.assertEqual(results.font().pointSizeF(), source.font().pointSizeF())
 
         second = self.open_log("second.log")
         second_size = second.results_view.editor.font().pointSizeF()
+        self.assertEqual(second_size, results_size)
         zoom_out.trigger()
         self.assertLess(second.results_view.editor.font().pointSizeF(), second_size)
         self.assertGreater(source.font().pointSizeF(), source_size)
         self.window._select_document(first)
         reset.trigger()
         self.assertEqual(source.font().pointSizeF(), source_size)
+        self.assertEqual(results.font().pointSizeF(), results_size)
         self.assertLess(second.results_view.editor.font().pointSizeF(), second_size)
         self.window.close_tab(0)
         reset.trigger()
@@ -474,6 +477,7 @@ class TabTests(unittest.TestCase):
                                 Qt.KeyboardModifier.ControlModifier, Qt.ScrollPhase.NoScrollPhase, False)
             self.app.sendEvent(editor.viewport(), wheel)
             self.assertGreater(editor.font().pointSizeF(), initial)
+            self.assertEqual(view.editor.font().pointSizeF(), view.source_view.editor.font().pointSizeF())
 
         results_zoom = view.editor.font().pointSizeF()
         finished = QSignalSpy(page.analysis_finished)
@@ -482,10 +486,9 @@ class TabTests(unittest.TestCase):
         self.assertEqual(view.editor.font().pointSizeF(), results_zoom)
         self.window._reset_zoom_action.trigger()
         self.assertEqual(view.source_view.editor.font(), source_font)
-        self.assertEqual(view.editor.font().pointSizeF(), results_zoom)
+        self.assertEqual(view.editor.font(), results_font)
         view.set_source_active(False)
         wait_source(self.window._document.results_view)
-        self.window._reset_zoom_action.trigger()
         self.assertEqual(view.editor.font(), results_font)
 
     def test_empty_state_and_file_picker_open_without_analysis(self):
