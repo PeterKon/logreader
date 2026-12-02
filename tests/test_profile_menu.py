@@ -12,6 +12,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu
 
 from qt_helpers import capture_analysis, qt_application, retire_window, trigger_pattern_action, wait_for_load, wait_until
+from logreader.appearance import default_appearance_path
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileError, default_profile_path
 from logreader.sessions import SessionStore
@@ -57,28 +58,30 @@ class ProfileMenuTests(unittest.TestCase):
     def menu_action(self, text):
         return next(action for action in self.controller.menu.actions() if action.text() == text)
 
-    def test_default_profile_applies_a_copy_to_new_files_and_restores_factory_settings(self):
-        button = QDialogButtonBox.StandardButton
+    def answer(self, action, choice):
+        dialogs = []
 
-        def answer(action, choice):
-            dialogs = []
+        def respond(dialog):
+            dialogs.append(dialog)
+            dialog.buttons.button(choice).click()
+            return dialog.result()
 
-            def respond(dialog):
-                dialogs.append(dialog)
-                dialog.buttons.button(choice).click()
-                return dialog.result()
+        with patch.object(CompactDialog, "exec", respond):
+            action.trigger()
+        dialog, = dialogs
+        self.assertTrue(dialog.buttons.button(QDialogButtonBox.StandardButton.No).isDefault())
 
-            with patch.object(CompactDialog, "exec", respond):
-                action.trigger()
-            dialog, = dialogs
-            self.assertTrue(dialog.buttons.button(button.No).isDefault())
-
+    def default_actions(self, title):
         settings = self.window.title_menus.findChild(QMenu, "settingsMenu")
-        default, = settings.actions()
-        self.assertEqual(default.text(), "Default Profile")
+        default = next(action for action in settings.actions() if action.text() == title)
         overwrite, restore = default.menu().actions()
         self.assertEqual([overwrite.text(), restore.text()],
                          ["Overwrite with current settings", "Restore factory default settings"])
+        return overwrite, restore
+
+    def test_default_profile_applies_a_copy_to_new_files_and_restores_factory_settings(self):
+        button = QDialogButtonBox.StandardButton
+        overwrite, restore = self.default_actions("Default Profile")
         self.assertFalse(overwrite.isEnabled())
         self.assertFalse(restore.isEnabled())
 
@@ -93,9 +96,9 @@ class ProfileMenuTests(unittest.TestCase):
         page.filter_panel._context_spin.setValue(21)
         page.filter_panel.set_pattern_drafts("unfinished", "")
         expected = page.filter_panel.capture_snapshot()
-        answer(overwrite, button.No)
+        self.answer(overwrite, button.No)
         self.assertFalse(default_profile_path().exists())
-        answer(overwrite, button.Yes)
+        self.answer(overwrite, button.Yes)
         self.assertTrue(restore.isEnabled())
         self.assertEqual(self.controller.store.get(profile.profile_id), profile)
         page.filter_panel._context_spin.setValue(30)
@@ -118,32 +121,97 @@ class ProfileMenuTests(unittest.TestCase):
         self.window.close_tab(0)
         self.assertFalse(overwrite.isEnabled())
         saved = default_profile_path().read_bytes()
-        answer(restore, button.No)
+        self.answer(restore, button.No)
         self.assertEqual(default_profile_path().read_bytes(), saved)
-        answer(restore, button.Yes)
+        self.answer(restore, button.Yes)
         self.assertFalse(restore.isEnabled())
         self.assertFalse(default_profile_path().exists())
         self.assertEqual(self.open_log("next.log").filter_panel.capture_snapshot(), factory)
 
     @patch("logreader.ui.qt_app.confirm_action", return_value=True)
     def test_invalid_default_can_be_restored_and_invalid_filters_cannot_overwrite_it(self, _confirm):
+        overwrite, restore = self.default_actions("Default Profile")
         path = default_profile_path()
         path.write_text("broken", encoding="utf-8")
         with patch("logreader.ui.qt_app.show_warning") as warning:
             page = self.open_log("first.log")
             warning.assert_called_once()
             self.assertEqual(page.filter_panel.capture_snapshot(), FilterSnapshot())
-            self.window._overwrite_default.trigger()
+            overwrite.trigger()
             saved = path.read_bytes()
             page.filter_panel.restore_snapshot(FilterSnapshot(regex_patterns=(PatternSnapshot("["),)))
             warning.reset_mock()
-            self.window._overwrite_default.trigger()
+            overwrite.trigger()
             warning.assert_called_once()
             self.assertIn("Invalid regex", warning.call_args.args[-1])
             self.assertEqual(path.read_bytes(), saved)
             path.write_text("broken again", encoding="utf-8")
-            self.window._restore_default.trigger()
+            restore.trigger()
             self.assertFalse(path.exists())
+
+    def test_default_appearance_uses_visible_zoom_and_wrapping_for_new_tabs(self):
+        button = QDialogButtonBox.StandardButton
+        overwrite, restore = self.default_actions("Default appearance")
+        self.assertFalse(overwrite.isEnabled())
+        self.assertFalse(restore.isEnabled())
+        page = self.open_log("original.log")
+        view = page.results_view
+        factory_size = view.editor.font().pointSizeF()
+        view.set_source_active(True)
+        view.zoom(3)
+        view._line_wrap_check.setChecked(True)
+        saved_size = view.source_view.editor.font().pointSizeF()
+        self.assertGreater(saved_size, factory_size)
+        self.answer(overwrite, button.No)
+        self.assertFalse(default_appearance_path().exists())
+        self.answer(overwrite, button.Yes)
+        self.assertTrue(restore.isEnabled())
+        self.assertFalse(default_profile_path().exists())
+        self.assertEqual(view.editor.font().pointSizeF(), factory_size)
+
+        reopened = LogreaderWindow()
+        self.addCleanup(retire_window, reopened)
+        reopened.load_file(page.session.path)
+        new = reopened._document
+        wait_for_load(new)
+        reading = new.results_view
+        self.assertFalse(reading.source_active)
+        self.assertTrue(reading._line_wrap_check.isChecked())
+        self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
+        self.assertEqual(reading.source_view.editor.font().pointSizeF(), saved_size)
+        self.analyze(new)
+        reading.zoom(-1)
+        self.assertEqual(reading.source_view.editor.font().pointSizeF(), saved_size)
+        reading.reset_zoom()
+        self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
+        self.assertTrue(reading.editor.requested_wrapping)
+
+        self.window.close_tab(0)
+        self.assertFalse(overwrite.isEnabled())
+        self.answer(restore, button.No)
+        self.assertTrue(default_appearance_path().exists())
+        self.answer(restore, button.Yes)
+        self.assertFalse(restore.isEnabled())
+        self.assertEqual(reading.editor.font().pointSizeF(), saved_size)
+        next_view = self.open_log("factory.log").results_view
+        self.assertEqual(next_view.editor.font().pointSizeF(), factory_size)
+        self.assertFalse(next_view._line_wrap_check.isChecked())
+
+    def test_damaged_appearance_uses_factory_appearance_and_preserves_default_profile(self):
+        page = self.open_log("first.log")
+        page.filter_panel._limit_spin.setValue(1)
+        self.answer(self.default_actions("Default Profile")[0], QDialogButtonBox.StandardButton.Yes)
+        saved_profile = default_profile_path().read_bytes()
+        path = default_appearance_path()
+        path.write_text('{"version":1,"font_size_points":-3,"line_wrapping":true}', encoding="utf-8")
+        with patch("logreader.ui.qt_app.show_warning") as warning:
+            second = self.open_log("second.log")
+        warning.assert_called_once()
+        self.assertEqual(second.filter_panel.capture_snapshot().max_lines_scanned, 1)
+        self.assertEqual(second.results_view.capture_appearance(), page.results_view.capture_appearance())
+        self.answer(self.default_actions("Default appearance")[1], QDialogButtonBox.StandardButton.Yes)
+        self.assertFalse(path.exists())
+        self.assertEqual(default_profile_path().read_bytes(), saved_profile)
 
     def profile_action(self, profile):
         return next(action for action in self.controller.menu.actions()

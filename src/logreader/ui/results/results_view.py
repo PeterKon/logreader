@@ -16,6 +16,7 @@ from .result_presentation import PresentationModel
 from .result_preparation import PreparationWorker
 from .result_headers import scan_limit_operations
 from .results_model import ResultsModel
+from logreader.appearance import AppearanceSettings
 from logreader.config import LogreaderConfig
 from logreader.core import AnalysisResult
 from logreader.ui.source_search import SourceMatches, iter_source_matches
@@ -449,6 +450,17 @@ class ResultsView(ResultsControls):
     @property
     def model(self):
         return self.logical
+
+    def capture_appearance(self) -> AppearanceSettings:
+        editor = self.source_view.editor if self.source_active else self._editor
+        return AppearanceSettings(editor.font().pointSizeF(), self._line_wrapping)
+
+    def set_default_appearance(self, settings: AppearanceSettings) -> None:
+        for editor, font in ((self._editor, self._default_results_font),
+                             (self.source_view.editor, self._default_source_font)):
+            font.setPointSizeF(settings.font_size_points)
+            editor.setFont(font)
+        self.set_line_wrapping(settings.line_wrapping)
 
     def zoom(self, steps: int) -> None:
         if self._results_stale and not self.source_active:

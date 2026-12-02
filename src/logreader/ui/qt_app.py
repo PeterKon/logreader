@@ -46,6 +46,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..appearance import AppearanceSettings, default_appearance_path, load_default_appearance, save_default_appearance
 from ..config import APP_VERSION, LogreaderConfig
 from ..filter_snapshot import FilterSnapshot
 from ..profiles import default_profile_path, load_default_profile, save_default_profile
@@ -673,52 +674,65 @@ class LogreaderWindow(TitleBarWindow):
         settings = self.title_menus.findChild(QMenu, "settingsMenu")
         settings.clear()
         settings.setStyleSheet("QMenu::icon { left: 6px; }")
-        submenu = TitleMenu("Default Profile", settings)
-        submenu.setIcon(menu_icon(PROFILE_PATH))
+        self._default_actions = []
+        self._add_default_menu(
+            settings, "Default Profile", menu_icon(PROFILE_PATH), path=default_profile_path,
+            capture=lambda page: page.filter_panel.capture_snapshot(), save=save_default_profile,
+            overwrite_question="Use this tab's settings as the default for new files?",
+            restore_question="Replace your custom default with the factory settings for new files?",
+        )
+        self._add_default_menu(
+            settings, "Default appearance", self._view_icons["zoom"], path=default_appearance_path,
+            capture=lambda page: page.results_view.capture_appearance(), save=save_default_appearance,
+            overwrite_question="Use the current zoom and line wrapping for new files?",
+            restore_question="Restore the factory zoom and line wrapping settings for new files?",
+        )
+        self._update_default_actions()
+
+    def _add_default_menu(self, settings, title, icon, *, path, capture, save, overwrite_question, restore_question):
+        submenu = TitleMenu(title, settings)
+        submenu.setIcon(icon)
         settings.addMenu(submenu)
-        self._overwrite_default = submenu.addAction(menu_icon(SAVE_PATH), "Overwrite with current settings")
-        self._overwrite_default.triggered.connect(self._overwrite_default_profile)
-        self._restore_default = submenu.addAction(self._view_icons["reset"], "Restore factory default settings")
-        self._restore_default.triggered.connect(self._restore_factory_default)
-        submenu.aboutToShow.connect(self._update_default_profile_actions)
-        self._update_default_profile_actions()
+        overwrite = submenu.addAction(menu_icon(SAVE_PATH), "Overwrite with current settings")
+        overwrite.triggered.connect(lambda: self._overwrite_defaults(title, overwrite_question, capture, save))
+        restore = submenu.addAction(self._view_icons["reset"], "Restore factory default settings")
+        restore.triggered.connect(lambda: self._restore_factory_defaults(path, restore_question))
+        self._default_actions.append((overwrite, restore, path))
+        submenu.aboutToShow.connect(self._update_default_actions)
 
-    def _update_default_profile_actions(self) -> None:
-        self._overwrite_default.setEnabled(self._document is not None)
-        try:
-            has_override = default_profile_path().is_file()
-        except (ValueError, OSError):
-            has_override = False
-        self._restore_default.setEnabled(has_override)
+    def _update_default_actions(self) -> None:
+        for overwrite, restore, path in self._default_actions:
+            overwrite.setEnabled(self._document is not None)
+            try:
+                has_override = path().is_file()
+            except (ValueError, OSError):
+                has_override = False
+            restore.setEnabled(has_override)
 
-    @Slot()
-    def _overwrite_default_profile(self) -> None:
+    def _overwrite_defaults(self, title, question, capture, save) -> None:
         page = self._document
         if page is None:
             return
         try:
-            settings = page.filter_panel.capture_snapshot()
-            if not confirm_action(self, "Overwrite default profile",
-                                  "Use this tab's settings as the default for new files?"):
+            settings = capture(page)
+            if not confirm_action(self, f"Overwrite {title.lower()}", question):
                 return
-            save_default_profile(settings)
+            save(settings)
         except (ValueError, OSError) as error:
-            show_warning(self, "Could not save default profile", str(error))
+            show_warning(self, f"Could not save {title.lower()}", str(error))
             return
-        self._update_default_profile_actions()
-        self.statusBar().showMessage("Default profile saved for new files")
+        self._update_default_actions()
+        self.statusBar().showMessage(f"{title.capitalize()} saved for new files")
 
-    @Slot()
-    def _restore_factory_default(self) -> None:
-        if not confirm_action(self, "Restore factory default settings",
-                              "Replace your custom default with the factory settings for new files?"):
+    def _restore_factory_defaults(self, path, question) -> None:
+        if not confirm_action(self, "Restore factory default settings", question):
             return
         try:
-            default_profile_path().unlink(missing_ok=True)
+            path().unlink(missing_ok=True)
         except (ValueError, OSError) as error:
             show_warning(self, "Could not restore factory default settings", str(error))
             return
-        self._update_default_profile_actions()
+        self._update_default_actions()
         self.statusBar().showMessage("Factory default settings restored for new files")
 
     def _build_view_menu(self) -> None:
@@ -1094,7 +1108,7 @@ class LogreaderWindow(TitleBarWindow):
 
         self._session_menu.update_state()
         self._update_view_menu()
-        self._update_default_profile_actions()
+        self._update_default_actions()
 
     def _set_window_title(self, title: str) -> None:
         # Qt appends the application display name to native Windows captions
@@ -1196,6 +1210,7 @@ class LogreaderWindow(TitleBarWindow):
         """Append new documents in input order and select the first requested one."""
         first = None
         defaults = None
+        appearance = None
         default_error = None
         for source_path in source_paths:
             path = _document_path(source_path)
@@ -1207,7 +1222,8 @@ class LogreaderWindow(TitleBarWindow):
                     except (ValueError, OSError) as error:
                         default_error = str(error)
                         defaults = FilterSnapshot()
-                page = self._new_document()
+                    appearance = self._read_default_appearance()
+                page = self._new_document(appearance)
                 page.filter_panel.restore_snapshot(defaults)
                 page.load_file(path, max_lines_scanned=defaults.max_lines_scanned)
                 self._add_document(page)
@@ -1242,10 +1258,11 @@ class LogreaderWindow(TitleBarWindow):
     def restore_session(self, session: SavedSession | dict) -> None:
         """Prepare the saved tabs before disposing the workspace they will replace."""
         session = self.validate_session(session)
+        appearance = self._read_default_appearance()
         pages = []
         try:
             for tab in session.tabs:
-                page = self._new_document()
+                page = self._new_document(appearance)
                 pages.append(page)
                 page.restore_session_tab(tab)
         except Exception:
@@ -1279,12 +1296,21 @@ class LogreaderWindow(TitleBarWindow):
             # An unavailable file can be retried later from the same tab.
             self._pending_file_opens[page] = None
 
-    def _new_document(self) -> DocumentPage:
+    def _read_default_appearance(self) -> AppearanceSettings | None:
+        try:
+            return load_default_appearance()
+        except (ValueError, OSError) as error:
+            show_warning(self, "Could not load default appearance", f"New files use the factory appearance.\n\n{error}")
+            return None
+
+    def _new_document(self, appearance: AppearanceSettings | None) -> DocumentPage:
         page = DocumentPage(
             self._pages, scheduler=self._scheduler,
             show_performance=self._show_performance, claim_replacement=self._claim_replacement,
         )
         page.set_render_active(False)
+        if appearance is not None:
+            page.results_view.set_default_appearance(appearance)
         # Discard measurements cached before the filters inherited the window style.
         # A slow load can otherwise expose the taller layout on the first paint.
         for layout in reversed(page.filter_panel.findChildren(QLayout)):
