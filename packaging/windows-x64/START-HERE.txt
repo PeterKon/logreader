@@ -1,4 +1,4 @@
-Logreader v0.8 - Windows x64 portable
+Logreader v1.0 - Windows x64 portable
 
 Extract the entire ZIP, open the Logreader folder, and double-click
 Logreader.exe. Keep the _internal folder beside the executable.

@@ -1,4 +1,4 @@
-Logreader v0.8 - bundled component notices
+Logreader v1.0 - bundled component notices
 
 Logreader is licensed under GNU GPL version 3 only. See LICENSE.
 Third-party components retain their respective copyrights and licenses.

@@ -125,7 +125,7 @@ def main():
     root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", type=Path, default=root / ".local/dist/Logreader")
-    parser.add_argument("--output", type=Path, default=root / ".local/releases/v0.8")
+    parser.add_argument("--output", type=Path, default=root / ".local/releases/v1.0")
     args = parser.parse_args()
     print(json.dumps(package_release(root, args.bundle.resolve(), args.output.resolve()), indent=2))
 
