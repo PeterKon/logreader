@@ -59,7 +59,7 @@ from .menu_icons import KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
-from .dialogs import show_warning
+from .dialogs import confirm_action, show_warning
 from .widgets.menu_style import MenuTheme
 from ..document_session import AnalysisPhase, LoadPhase
 from .theme import THEME_COLORS, analyze_icon, configure_action_button
@@ -697,7 +697,11 @@ class LogreaderWindow(TitleBarWindow):
         if page is None:
             return
         try:
-            save_default_profile(page.filter_panel.capture_snapshot())
+            settings = page.filter_panel.capture_snapshot()
+            if not confirm_action(self, "Overwrite default profile",
+                                  "Use this tab's settings as the default for new files?"):
+                return
+            save_default_profile(settings)
         except (ValueError, OSError) as error:
             show_warning(self, "Could not save default profile", str(error))
             return
@@ -706,6 +710,9 @@ class LogreaderWindow(TitleBarWindow):
 
     @Slot()
     def _restore_factory_default(self) -> None:
+        if not confirm_action(self, "Restore factory default settings",
+                              "Replace your custom default with the factory settings for new files?"):
+            return
         try:
             default_profile_path().unlink(missing_ok=True)
         except (ValueError, OSError) as error:

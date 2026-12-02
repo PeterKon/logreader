@@ -15,6 +15,7 @@ from qt_helpers import capture_analysis, qt_application, retire_window, trigger_
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
 from logreader.profiles import Profile, ProfileError, default_profile_path
 from logreader.sessions import SessionStore
+from logreader.ui.dialogs import CompactDialog
 from logreader.ui.profile_menu import ProfileDeletionDialog, ProfileNameDialog, ProfileOverwriteDialog
 from logreader.ui.qt_app import LogreaderWindow
 
@@ -57,6 +58,21 @@ class ProfileMenuTests(unittest.TestCase):
         return next(action for action in self.controller.menu.actions() if action.text() == text)
 
     def test_default_profile_applies_a_copy_to_new_files_and_restores_factory_settings(self):
+        button = QDialogButtonBox.StandardButton
+
+        def answer(action, choice):
+            dialogs = []
+
+            def respond(dialog):
+                dialogs.append(dialog)
+                dialog.buttons.button(choice).click()
+                return dialog.result()
+
+            with patch.object(CompactDialog, "exec", respond):
+                action.trigger()
+            dialog, = dialogs
+            self.assertTrue(dialog.buttons.button(button.No).isDefault())
+
         settings = self.window.title_menus.findChild(QMenu, "settingsMenu")
         default, = settings.actions()
         self.assertEqual(default.text(), "Default Profile")
@@ -77,7 +93,9 @@ class ProfileMenuTests(unittest.TestCase):
         page.filter_panel._context_spin.setValue(21)
         page.filter_panel.set_pattern_drafts("unfinished", "")
         expected = page.filter_panel.capture_snapshot()
-        overwrite.trigger()
+        answer(overwrite, button.No)
+        self.assertFalse(default_profile_path().exists())
+        answer(overwrite, button.Yes)
         self.assertTrue(restore.isEnabled())
         self.assertEqual(self.controller.store.get(profile.profile_id), profile)
         page.filter_panel._context_spin.setValue(30)
@@ -99,12 +117,16 @@ class ProfileMenuTests(unittest.TestCase):
 
         self.window.close_tab(0)
         self.assertFalse(overwrite.isEnabled())
-        restore.trigger()
+        saved = default_profile_path().read_bytes()
+        answer(restore, button.No)
+        self.assertEqual(default_profile_path().read_bytes(), saved)
+        answer(restore, button.Yes)
         self.assertFalse(restore.isEnabled())
         self.assertFalse(default_profile_path().exists())
         self.assertEqual(self.open_log("next.log").filter_panel.capture_snapshot(), factory)
 
-    def test_invalid_default_can_be_restored_and_invalid_filters_cannot_overwrite_it(self):
+    @patch("logreader.ui.qt_app.confirm_action", return_value=True)
+    def test_invalid_default_can_be_restored_and_invalid_filters_cannot_overwrite_it(self, _confirm):
         path = default_profile_path()
         path.write_text("broken", encoding="utf-8")
         with patch("logreader.ui.qt_app.show_warning") as warning:

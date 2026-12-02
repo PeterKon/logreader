@@ -263,6 +263,26 @@ class NameDialog(CompactDialog):
         super().accept()
 
 
+def confirm_action(parent: QWidget, title: str, question: str, action: str | None = None) -> bool:
+    prompt = CompactDialog(title, parent)
+    prompt.setFixedWidth(420)
+    message = QLabel(question)
+    message.setTextFormat(Qt.TextFormat.PlainText)
+    message.setWordWrap(True)
+    prompt.body_layout.addWidget(message)
+    button = QDialogButtonBox.StandardButton
+    cancel = button.No if action is None else button.Cancel
+    prompt.set_buttons(button.Yes | cancel, default=cancel, destructive=button.Yes)
+    if action is not None:
+        prompt.buttons.button(button.Yes).setText(action)
+    prompt.buttons.button(cancel).setFocus()
+    prompt.fit_content()
+    try:
+        return prompt.exec() == QDialog.DialogCode.Accepted
+    finally:
+        prompt.deleteLater()
+
+
 def show_warning(parent, title, message):
     dialog = CompactDialog(title, parent)
     dialog.setFixedWidth(480)

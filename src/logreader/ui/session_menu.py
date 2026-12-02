@@ -11,30 +11,13 @@ from PySide6.QtWidgets import (
 from ..recent_files import recent_files
 from ..session_snapshot import SESSION_EXTENSION
 from ..sessions import SessionExistsError, SessionStore
-from .dialogs import CompactDialog, NameDialog, show_warning
+from .dialogs import CompactDialog, NameDialog, confirm_action, show_warning
 from .file_labels import file_label
 from .menu_icons import FOLDER_PATH, SAVE_PATH, menu_icon
 from .theme import THEME_COLORS as C
 
 
 Button = QDialogButtonBox.StandardButton
-
-
-def _confirm_session_action(parent, title, question, action):
-    prompt = CompactDialog(title, parent)
-    prompt.setFixedWidth(420)
-    message = QLabel(question)
-    message.setTextFormat(Qt.TextFormat.PlainText)
-    message.setWordWrap(True)
-    prompt.body_layout.addWidget(message)
-    prompt.set_buttons(Button.Yes | Button.Cancel, default=Button.Cancel, destructive=Button.Yes)
-    prompt.buttons.button(Button.Yes).setText(action)
-    prompt.buttons.button(Button.Cancel).setFocus()
-    prompt.fit_content()
-    try:
-        return prompt.exec() == QDialog.DialogCode.Accepted
-    finally:
-        prompt.deleteLater()
 
 
 class SaveSessionDialog(NameDialog):
@@ -51,8 +34,7 @@ class SaveSessionDialog(NameDialog):
             self.store.save(self.tabs, self.selected_tab, name=None if name == self.suggestion else name,
                             saved_at=self.saved_at)
         except SessionExistsError:
-            if not _confirm_session_action(self, "Overwrite session", f'Overwrite “{name}” with the current tabs?',
-                                           "Overwrite"):
+            if not confirm_action(self, "Overwrite session", f'Overwrite “{name}” with the current tabs?', "Overwrite"):
                 return False
             self.store.save(self.tabs, self.selected_tab, name=name, saved_at=self.saved_at, overwrite=True)
         return True
@@ -141,7 +123,7 @@ class OpenSessionDialog(CompactDialog):
             return
         item = items[0]
         path = Path(item.data(0, Qt.ItemDataRole.UserRole))
-        if not _confirm_session_action(self, "Delete session", f'Delete saved session “{item.text(0)}”?', "Delete"):
+        if not confirm_action(self, "Delete session", f'Delete saved session “{item.text(0)}”?', "Delete"):
             return
         try:
             path.unlink(missing_ok=True)
