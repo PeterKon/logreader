@@ -1,4 +1,4 @@
-"""Named profiles and their local .lrprof storage."""
+"""Saved analysis profiles and the default settings for new files."""
 
 from __future__ import annotations
 
@@ -20,6 +20,40 @@ class ProfileError(ValueError):
     """A profile could not be validated, read, or saved."""
 
 
+def _validate_profile_filters(filters: FilterSnapshot) -> None:
+    if not isinstance(filters, FilterSnapshot):
+        raise ProfileError("Profile filters must be a filter snapshot")
+    # Sessions can retain work in progress. Reusable profiles must be ready for analysis.
+    for index, entry in enumerate(filters.regex_patterns, 1):
+        if entry.enabled:
+            try:
+                re.compile(entry.text, 0 if entry.match_case else re.IGNORECASE)
+            except (re.error, OverflowError, RecursionError) as error:
+                raise ProfileError(f"Invalid regex in entry {index}: {error}") from error
+
+
+def default_profile_path() -> Path:
+    return data_directory("", "LOGREADER_SETTINGS_DIR") / "default-profile.json"
+
+
+def load_default_profile() -> FilterSnapshot:
+    try:
+        contents = default_profile_path().read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return FilterSnapshot()
+    try:
+        filters = FilterSnapshot.from_dict(json.loads(contents))
+        _validate_profile_filters(filters)
+    except RecursionError as error:
+        raise ProfileError("Default profile is too deeply nested") from error
+    return filters
+
+
+def save_default_profile(filters: FilterSnapshot) -> None:
+    _validate_profile_filters(filters)
+    write_json(default_profile_path(), filters.to_dict())
+
+
 @dataclass(frozen=True, slots=True)
 class Profile:
     name: str
@@ -34,17 +68,7 @@ class Profile:
         object.__setattr__(self, "name", self.name.strip())
         if not isinstance(self.profile_id, str) or not re.fullmatch(r"[0-9a-f]{32}", self.profile_id):
             raise ProfileError("Profile ID must contain 32 lowercase hexadecimal characters")
-        if not isinstance(self.filters, FilterSnapshot):
-            raise ProfileError("Profile filters must be a filter snapshot")
-        # A session snapshot can retain work in progress. A reusable profile
-        # must be usable for analysis; disabled expressions remain untouched.
-        for index, entry in enumerate(self.filters.regex_patterns, 1):
-            if not entry.enabled:
-                continue
-            try:
-                re.compile(entry.text, 0 if entry.match_case else re.IGNORECASE)
-            except (re.error, OverflowError, RecursionError) as error:
-                raise ProfileError(f"Invalid regex in entry {index}: {error}") from error
+        _validate_profile_filters(self.filters)
 
     def to_dict(self) -> dict:
         return {

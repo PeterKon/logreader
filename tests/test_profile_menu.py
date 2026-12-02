@@ -9,11 +9,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QRect, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QDialog, QDialogButtonBox
+from PySide6.QtWidgets import QDialog, QDialogButtonBox, QMenu
 
 from qt_helpers import capture_analysis, qt_application, retire_window, trigger_pattern_action, wait_for_load, wait_until
 from logreader.filter_snapshot import FilterSnapshot, PatternSnapshot
-from logreader.profiles import Profile, ProfileError
+from logreader.profiles import Profile, ProfileError, default_profile_path
+from logreader.sessions import SessionStore
 from logreader.ui.profile_menu import ProfileDeletionDialog, ProfileNameDialog, ProfileOverwriteDialog
 from logreader.ui.qt_app import LogreaderWindow
 
@@ -27,7 +28,9 @@ class ProfileMenuTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        environment = patch.dict(os.environ, {"LOGREADER_PROFILE_DIR": str(self.root / "profiles")})
+        environment = patch.dict(os.environ, {
+            "LOGREADER_PROFILE_DIR": str(self.root / "profiles"), "LOGREADER_SETTINGS_DIR": str(self.root),
+        })
         environment.start()
         self.addCleanup(environment.stop)
         warnings = patch("logreader.ui.profile_menu.show_warning")
@@ -52,6 +55,73 @@ class ProfileMenuTests(unittest.TestCase):
 
     def menu_action(self, text):
         return next(action for action in self.controller.menu.actions() if action.text() == text)
+
+    def test_default_profile_applies_a_copy_to_new_files_and_restores_factory_settings(self):
+        settings = self.window.title_menus.findChild(QMenu, "settingsMenu")
+        default, = settings.actions()
+        self.assertEqual(default.text(), "Default Profile")
+        overwrite, restore = default.menu().actions()
+        self.assertEqual([overwrite.text(), restore.text()],
+                         ["Overwrite with current settings", "Restore factory default settings"])
+        self.assertFalse(overwrite.isEnabled())
+        self.assertFalse(restore.isEnabled())
+
+        page = self.open_log("first.log")
+        factory = page.filter_panel.capture_snapshot()
+        sessions = SessionStore(self.root / "sessions")
+        session = sessions.load(sessions.save(*self.window.capture_session()))
+        profile = Profile("Investigation", replace(factory, context=17, max_lines_scanned=1,
+                          custom_patterns=(PatternSnapshot("retry", match_case=True),)))
+        self.controller.store.create(profile)
+        page.apply_profile(profile)
+        page.filter_panel._context_spin.setValue(21)
+        page.filter_panel.set_pattern_drafts("unfinished", "")
+        expected = page.filter_panel.capture_snapshot()
+        overwrite.trigger()
+        self.assertTrue(restore.isEnabled())
+        self.assertEqual(self.controller.store.get(profile.profile_id), profile)
+        page.filter_panel._context_spin.setValue(30)
+
+        reopened = LogreaderWindow()
+        self.addCleanup(retire_window, reopened)
+        self.assertTrue(reopened.load_file(page.session.path))
+        new = reopened._document
+        wait_for_load(new)
+        self.assertEqual(new.filter_panel.capture_snapshot(), expected)
+        self.assertEqual(new.session.lines, ("INFO: other",))
+        self.assertIsNone(new.applied_profile)
+        self.assertEqual(new.filter_panel.pattern_drafts(), ("", ""))
+        reopened.restore_session(session)
+        restored = reopened._document
+        wait_for_load(restored)
+        self.assertEqual(restored.filter_panel.capture_snapshot(), factory)
+        self.assertEqual(len(restored.session.lines), 3)
+
+        self.window.close_tab(0)
+        self.assertFalse(overwrite.isEnabled())
+        restore.trigger()
+        self.assertFalse(restore.isEnabled())
+        self.assertFalse(default_profile_path().exists())
+        self.assertEqual(self.open_log("next.log").filter_panel.capture_snapshot(), factory)
+
+    def test_invalid_default_can_be_restored_and_invalid_filters_cannot_overwrite_it(self):
+        path = default_profile_path()
+        path.write_text("broken", encoding="utf-8")
+        with patch("logreader.ui.qt_app.show_warning") as warning:
+            page = self.open_log("first.log")
+            warning.assert_called_once()
+            self.assertEqual(page.filter_panel.capture_snapshot(), FilterSnapshot())
+            self.window._overwrite_default.trigger()
+            saved = path.read_bytes()
+            page.filter_panel.restore_snapshot(FilterSnapshot(regex_patterns=(PatternSnapshot("["),)))
+            warning.reset_mock()
+            self.window._overwrite_default.trigger()
+            warning.assert_called_once()
+            self.assertIn("Invalid regex", warning.call_args.args[-1])
+            self.assertEqual(path.read_bytes(), saved)
+            path.write_text("broken again", encoding="utf-8")
+            self.window._restore_default.trigger()
+            self.assertFalse(path.exists())
 
     def profile_action(self, profile):
         return next(action for action in self.controller.menu.actions()

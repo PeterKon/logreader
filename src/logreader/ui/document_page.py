@@ -12,7 +12,7 @@ from ..workers.analysis_worker import AnalysisWorker
 from ..config import LogreaderConfig
 from ..core import AnalysisResult
 from ..document_session import AnalysisPhase, DocumentSession, LoadPhase
-from ..file_loader import DEFAULT_MAX_LINES_SCANNED, LoadedLog
+from ..file_loader import LoadedLog
 from ..profiles import Profile, ProfileError
 from ..session_snapshot import BookmarkSnapshot, SessionTab
 from ..workers.load_worker import LoadWorker
@@ -261,8 +261,7 @@ class DocumentPage(QWidget):
             # Retry and scan-limit expansion reread the same restored tab.
             session_bookmarks = self._capture_bookmarks()
         if max_lines_scanned is None:
-            max_lines_scanned = (self.filter_panel.capture_snapshot().max_lines_scanned
-                                 if session_bookmarks is not None else DEFAULT_MAX_LINES_SCANNED)
+            max_lines_scanned = self.filter_panel.capture_snapshot().max_lines_scanned
         self._from_saved_session = session_bookmarks is not None
         self._pending_bookmarks = session_bookmarks
         self.file_warning.hide()

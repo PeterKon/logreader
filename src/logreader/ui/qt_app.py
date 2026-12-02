@@ -47,13 +47,15 @@ from PySide6.QtWidgets import (
 )
 
 from ..config import APP_VERSION, LogreaderConfig
+from ..filter_snapshot import FilterSnapshot
+from ..profiles import default_profile_path, load_default_profile, save_default_profile
 from ..recent_files import record_recent_file
 from ..session_snapshot import SavedSession, SessionTab
 from .about import ABOUT_TITLE, AboutDialog
 from .app_icon import about_menu_icon, application_icon, application_logo, set_windows_app_id
 from .document_page import DocumentPage
 from .file_labels import file_label
-from .menu_icons import KEYBOARD_PATH, menu_icon
+from .menu_icons import KEYBOARD_PATH, PROFILE_PATH, SAVE_PATH, menu_icon
 from .profile_menu import ProfileMenuController
 from .session_menu import SessionMenuController
 from .shortcut_reference import SHORTCUTS_TITLE, ShortcutReference
@@ -640,6 +642,7 @@ class LogreaderWindow(TitleBarWindow):
         self._last_open_time = 0
         self._session_menu = SessionMenuController(self, self.title_menus.findChild(QMenu, "fileMenu"))
         self._build_view_menu()
+        self._build_settings_menu()
         self._profiles_menu = ProfileMenuController(
             self, self.title_menus.findChild(QMenu, "profilesMenu"), lambda: self._document,
             lambda: tuple(self._pages.widget(index) for index in range(self._pages.count())),
@@ -665,6 +668,51 @@ class LogreaderWindow(TitleBarWindow):
         if self._about_dialog is None:
             self._about_dialog = AboutDialog(self)
         self._about_dialog.show_and_activate()
+
+    def _build_settings_menu(self) -> None:
+        settings = self.title_menus.findChild(QMenu, "settingsMenu")
+        settings.clear()
+        settings.setStyleSheet("QMenu::icon { left: 6px; }")
+        submenu = TitleMenu("Default Profile", settings)
+        submenu.setIcon(menu_icon(PROFILE_PATH))
+        settings.addMenu(submenu)
+        self._overwrite_default = submenu.addAction(menu_icon(SAVE_PATH), "Overwrite with current settings")
+        self._overwrite_default.triggered.connect(self._overwrite_default_profile)
+        self._restore_default = submenu.addAction(self._view_icons["reset"], "Restore factory default settings")
+        self._restore_default.triggered.connect(self._restore_factory_default)
+        submenu.aboutToShow.connect(self._update_default_profile_actions)
+        self._update_default_profile_actions()
+
+    def _update_default_profile_actions(self) -> None:
+        self._overwrite_default.setEnabled(self._document is not None)
+        try:
+            has_override = default_profile_path().is_file()
+        except (ValueError, OSError):
+            has_override = False
+        self._restore_default.setEnabled(has_override)
+
+    @Slot()
+    def _overwrite_default_profile(self) -> None:
+        page = self._document
+        if page is None:
+            return
+        try:
+            save_default_profile(page.filter_panel.capture_snapshot())
+        except (ValueError, OSError) as error:
+            show_warning(self, "Could not save default profile", str(error))
+            return
+        self._update_default_profile_actions()
+        self.statusBar().showMessage("Default profile saved for new files")
+
+    @Slot()
+    def _restore_factory_default(self) -> None:
+        try:
+            default_profile_path().unlink(missing_ok=True)
+        except (ValueError, OSError) as error:
+            show_warning(self, "Could not restore factory default settings", str(error))
+            return
+        self._update_default_profile_actions()
+        self.statusBar().showMessage("Factory default settings restored for new files")
 
     def _build_view_menu(self) -> None:
         self._view_icons = view_menu_icons()
@@ -1039,6 +1087,7 @@ class LogreaderWindow(TitleBarWindow):
 
         self._session_menu.update_state()
         self._update_view_menu()
+        self._update_default_profile_actions()
 
     def _set_window_title(self, title: str) -> None:
         # Qt appends the application display name to native Windows captions
@@ -1139,12 +1188,32 @@ class LogreaderWindow(TitleBarWindow):
     def load_files(self, source_paths: Sequence[str | Path]) -> bool:
         """Append new documents in input order and select the first requested one."""
         first = None
+        defaults = None
+        default_error = None
         for source_path in source_paths:
-            page = self._open_path(source_path)
+            path = _document_path(source_path)
+            page = self._documents_by_path.get(os.path.normcase(str(path)))
+            if page is None:
+                if defaults is None:
+                    try:
+                        defaults = load_default_profile()
+                    except (ValueError, OSError) as error:
+                        default_error = str(error)
+                        defaults = FilterSnapshot()
+                page = self._new_document()
+                page.filter_panel.restore_snapshot(defaults)
+                page.load_file(path, max_lines_scanned=defaults.max_lines_scanned)
+                self._add_document(page)
+            else:
+                if page.session.load_phase is LoadPhase.FAILED:
+                    page.load_file(path)
+                self._note_file_open(page)
             if first is None:
                 first = page
         if first is not None:
             self._select_document(first)
+        if default_error is not None:
+            show_warning(self, "Could not load default profile", f"New files use the factory settings.\n\n{default_error}")
         return first is not None
 
     def capture_session(self) -> tuple[tuple[SessionTab, ...], int]:
@@ -1182,20 +1251,6 @@ class LogreaderWindow(TitleBarWindow):
         for page in pages:
             self._add_document(page)
         self._tabs.setCurrentIndex(session.selected_tab)
-
-    def _open_path(self, source_path: str | Path) -> DocumentPage:
-        path = _document_path(source_path)
-        existing = self._documents_by_path.get(os.path.normcase(str(path)))
-        if existing is not None:
-            if existing.session.load_phase is LoadPhase.FAILED:
-                existing.load_file(path)
-            self._note_file_open(existing)
-            return existing
-
-        page = self._new_document()
-        page.load_file(path)
-        self._add_document(page)
-        return page
 
     def _note_file_open(self, page: DocumentPage) -> None:
         # Rank by the open request, even if a later file finishes loading first.

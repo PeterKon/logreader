@@ -19,6 +19,12 @@ FOLDER_PATH = QPainterPath()
 stroke(FOLDER_PATH, (1.5, 11.5), (1.5, 2.5), (5, 2.5), (6.5, 4), (12, 4), (12, 6))
 stroke(FOLDER_PATH, (1.5, 11.5), (3.5, 6), (13, 6), (11, 11.5), (1.5, 11.5))
 
+PROFILE_PATH = QPainterPath()
+for y, x in ((3, 9), (7, 4), (11, 8)):
+    stroke(PROFILE_PATH, (1, y), (x - 1.5, y))
+    stroke(PROFILE_PATH, (x + 1.5, y), (13, y))
+    PROFILE_PATH.addEllipse(QPointF(x, y), 1.5, 1.5)
+
 KEYBOARD_PATH = QPainterPath()
 KEYBOARD_PATH.addRoundedRect(0.5, 2.5, 13, 9, 1.5, 1.5)
 for x in (3, 5.5, 8, 10.5):

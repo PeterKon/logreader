@@ -19,9 +19,10 @@ from logreader.workers.load_worker import LoadWorker
 from logreader.workers.work_queue import WorkQueue
 
 
-# Files opened by GUI tests must never enter the user's history.
-_history_dir = TemporaryDirectory()
-os.environ["LOGREADER_HISTORY_DIR"] = _history_dir.name
+# Isolate GUI tests from the user's history and default profile.
+_app_data = TemporaryDirectory()
+os.environ["LOGREADER_HISTORY_DIR"] = str(Path(_app_data.name) / "history")
+os.environ["LOGREADER_SETTINGS_DIR"] = str(Path(_app_data.name) / "settings")
 
 
 def trigger_pattern_action(pattern_list, index, text):
