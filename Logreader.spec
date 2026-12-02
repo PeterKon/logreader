@@ -1,3 +1,4 @@
+from fnmatch import fnmatchcase
 from pathlib import Path
 import os
 import sys
@@ -33,6 +34,12 @@ analysis = Analysis(
     pathex=[str(root / "src")],
     datas=datas,
 )
+# The frozen About dialog reads the bundled notices. Editable-install metadata
+# contains the build machine's checkout path and another copy of the notices.
+analysis.datas = [
+    entry for entry in analysis.datas
+    if not fnmatchcase(Path(entry[0]).parts[0], "logreader_py-*.dist-info")
+]
 archive = PYZ(analysis.pure)
 executable = EXE(
     archive,

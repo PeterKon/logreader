@@ -8,7 +8,7 @@ Python package versions are in packaging/windows-x64/build-constraints.txt.
 The upstream components below are distributed without project modifications.
 Their exact-version source archives include their build scripts and notices.
 Qt sources include the third-party code embedded in the respective modules.
-These locations were last checked on 2026-10-14.
+These locations were last checked on 2026-12-02.
 
 Qt 6.11.2 (including the source of the bundled plugins and Qt PDF):
 https://download.qt.io/archive/qt/6.11/6.11.2/submodules/qtbase-everywhere-src-6.11.2.tar.xz
@@ -38,6 +38,10 @@ bzip2 1.0.8:
 https://github.com/python/cpython-source-deps/archive/refs/tags/bzip2-1.0.8.tar.gz
 mpdecimal 4.0.0:
 https://github.com/python/cpython-source-deps/archive/refs/tags/mpdecimal-4.0.0.tar.gz
+SQLite 3.50.4 (sources used by CPython to build sqlite3.dll):
+https://github.com/python/cpython-source-deps/archive/refs/tags/sqlite-3.50.4.0.tar.gz
+Full SQLite source tree:
+https://www.sqlite.org/2025/sqlite-src-3500400.zip
 zlib-ng 2.2.4:
 https://github.com/zlib-ng/zlib-ng/archive/refs/tags/2.2.4.tar.gz
 Zstandard 1.5.7 (including xxHash):

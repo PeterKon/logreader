@@ -48,6 +48,10 @@ bzip2 1.0.8, mpdecimal 4.0.0 (BSD), zlib-ng 2.2.4 (zlib), Zstandard 1.5.7
 and xxHash (BSD), XZ/liblzma 5.2.5 (public domain), HACL* (MIT), and Unicode.
 Their full texts are in the correspondingly named files in licenses/.
 
+CPython's _sqlite3.pyd uses SQLite 3.50.4 (sqlite3.dll) for recent-file
+history. The SQLite authors dedicated the library to the public domain.
+https://www.sqlite.org/copyright.html
+
 PyInstaller 6.22.3
 -----------------
 Copyright (c) PyInstaller Development Team, Giovanni Bajo and
